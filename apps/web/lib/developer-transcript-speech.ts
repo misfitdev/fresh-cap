@@ -9,6 +9,12 @@ import {
 	getAssemblyAITranscriptionOptions,
 } from "@/lib/assemblyai";
 
+import {
+	isVideoTranscriptionConfigured,
+	transcribeCustomAudio,
+	usesCustomVideoTranscription,
+} from "@/lib/video-transcription-provider";
+
 export type SpeechWord = {
 	text: string;
 	start: number;
@@ -27,6 +33,7 @@ export type SpeechResult =
 	| { state: "no_speech" };
 
 export function isSpeechConfigured() {
+	if (usesCustomVideoTranscription()) return isVideoTranscriptionConfigured();
 	const env = serverEnv();
 	if (!env.ASSEMBLY_API_KEY) return false;
 	return (
@@ -52,6 +59,18 @@ export async function transcribeSpeech(
 	audio: Buffer,
 	language: AiGenerationLanguage,
 ): Promise<SpeechResult> {
+	if (usesCustomVideoTranscription()) {
+		const media = new Blob([Uint8Array.from(audio)], { type: "audio/mpeg" });
+		const result = await transcribeCustomAudio(media, language);
+		if (result.words.length === 0) return { state: "no_speech" };
+		return {
+			state: "ok",
+			text: result.text,
+			words: result.words,
+			language: result.language,
+			durationSeconds: result.durationMs / 1000,
+		};
+	}
 	const transcript = await createAssemblyAIClient().transcripts.transcribe({
 		audio,
 		...getAssemblyAITranscriptionOptions(language),

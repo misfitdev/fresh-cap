@@ -3,7 +3,7 @@ import { buildMarketingMetadata } from "@/lib/og/url";
 import { InstantModePage } from "./InstantModePage";
 
 export const metadata: Metadata = buildMarketingMetadata({
-	title: "Instant Mode: record your screen and share a link | Cap",
+	title: "Instant Mode: record your screen and share a link | Fresh Cap",
 	description:
 		"Instant Mode uploads while you record on Mac, Windows and Linux, so your share link is ready the moment you stop. Viewers can leave timestamped comments.",
 	path: "/features/instant-mode",

@@ -28,6 +28,7 @@ import {
 } from "@/lib/email-code-rate-limit";
 import { logNewAccountAddress } from "@/lib/ip-reputation";
 import { isRateLimited, RATE_LIMIT_IDS } from "@/lib/rate-limit";
+import { handleSamlAuth } from "@/lib/saml-auth";
 import { shouldRefuseTorExit } from "@/lib/tor-exit-gate";
 
 export const dynamic = "force-dynamic";
@@ -205,6 +206,9 @@ async function handler(
 	context: { params: Promise<{ nextauth: string[] }> },
 ) {
 	const { nextauth } = await context.params;
+	if (nextauth[0] === "saml" && nextauth.length === 2) {
+		return handleSamlAuth(request, nextauth[1]);
+	}
 	const refusedResponse = await torExitResponse(request, nextauth);
 	if (refusedResponse) return refusedResponse;
 	const limitedResponse = await emailCodeLimitResponse(request, nextauth);

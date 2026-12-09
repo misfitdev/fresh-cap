@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@cap/database/auth/session";
+import { buildEnv } from "@cap/env";
 import { findTeamPathOffer, teamPathSnoozed } from "@/lib/team-path";
 import { findDiscoverableWorkspaces } from "@/lib/workspace-discovery";
 import { TeamPathCard } from "./TeamPathCard";
@@ -23,5 +24,6 @@ export async function TeamPathSlot() {
 	const workspaces = await discoverableWorkspaces(user);
 	if (workspaces.length > 0)
 		return <WorkspaceDiscoveryCard workspaces={workspaces} />;
+	if (buildEnv.NEXT_PUBLIC_IS_CAP !== "true") return null;
 	return <TeamPathCard offer={await findTeamPathOffer(user)} />;
 }

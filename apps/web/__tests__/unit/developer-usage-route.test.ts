@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	rows: [] as Record<string, unknown>[],
@@ -56,6 +56,7 @@ vi.mock("@/lib/infra-delivery", async (importOriginal) => ({
 import { app } from "@/app/api/developer/v1/[...route]/usage";
 
 beforeEach(() => {
+	vi.stubEnv("NEXT_PUBLIC_IS_CAP", "true");
 	mocks.rows = [
 		{
 			appId: "app-1",
@@ -80,6 +81,8 @@ beforeEach(() => {
 		},
 	});
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("GET /usage", () => {
 	it("reports what speech has cost this month, what is held and what is available", async () => {

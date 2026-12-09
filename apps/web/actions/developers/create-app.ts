@@ -16,6 +16,7 @@ import {
 	developerAppName,
 	reserveDeveloperAppSlot,
 } from "@/lib/developer-app-limits";
+import { developerCreditBillingEnabled } from "@/lib/developer-credit-billing-policy";
 import { mintDeveloperKeyPair } from "@/lib/developer-keys";
 import { canUseInfra } from "@/lib/infra-access";
 import { actionFailure } from "@/lib/infra-action-result";
@@ -60,11 +61,11 @@ export async function createDeveloperApp(data: {
 
 		await tx.insert(developerApiKeys).values([...live.rows, ...test.rows]);
 
-		await tx.insert(developerCreditAccounts).values({
-			id: nanoId(),
-			appId,
-			ownerId: user.id,
-		});
+		if (developerCreditBillingEnabled()) {
+			await tx
+				.insert(developerCreditAccounts)
+				.values({ id: nanoId(), appId, ownerId: user.id });
+		}
 		return true;
 	});
 

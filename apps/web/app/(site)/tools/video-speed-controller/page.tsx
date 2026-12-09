@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 		description:
 			"Adjust video playback speed from 0.25× to 3× directly in your browser. Free, private, no uploads. Works with MP4, WebM, MOV, AVI and MKV.",
 		url: "https://cap.so/tools/video-speed-controller",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

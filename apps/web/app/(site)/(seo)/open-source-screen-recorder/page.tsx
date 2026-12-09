@@ -12,18 +12,20 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "Open Source Screen Recorder — Free, Private, Self-Hostable | Cap",
+	title:
+		"Open Source Screen Recorder — Free, Private, Self-Hostable | Fresh Cap",
 	description:
 		"Cap is an open-source screen recorder for Mac and Windows. Audit the code, self-host your recordings, and own your data. AGPLv3 and MIT crates, 4K quality.",
 	alternates: {
 		canonical: "https://cap.so/open-source-screen-recorder",
 	},
 	openGraph: {
-		title: "Open Source Screen Recorder — Free, Private, Self-Hostable | Cap",
+		title:
+			"Open Source Screen Recorder — Free, Private, Self-Hostable | Fresh Cap",
 		description:
 			"Cap is an open-source screen recorder for Mac and Windows. AGPLv3 and MIT crates, 4K quality, instant sharing, self-hostable storage.",
 		url: "https://cap.so/open-source-screen-recorder",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -37,7 +39,8 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "Open Source Screen Recorder — Free, Private, Self-Hostable | Cap",
+		title:
+			"Open Source Screen Recorder — Free, Private, Self-Hostable | Fresh Cap",
 		description:
 			"Cap is an open-source screen recorder for Mac and Windows. AGPLv3 and MIT crates, 4K quality, instant sharing, self-hostable storage.",
 		images: [ogImage],
