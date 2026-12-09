@@ -42,7 +42,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
 	if (!platform || page <= 1) return {};
 
 	return buildMarketingMetadata({
-		title: `${PLATFORM_TITLES[platform]} Changelog — Page ${page} — Cap`,
+		title: `${PLATFORM_TITLES[platform]} Changelog — Page ${page} — Fresh Cap`,
 		description: `New features, improvements, and fixes in Cap for ${PLATFORM_TITLES[
 			platform
 		].toLowerCase()}.`,

@@ -7,6 +7,8 @@ import { authChallenges, users } from "../schema.ts";
 import { type ServerSecret, serverSecrets } from "../server-secrets.ts";
 
 export type AuthChallengePurpose =
+	| "saml_request"
+	| "saml_login"
 	| "passkey_sign_in"
 	| "passkey_step_up"
 	| "passkey_registration"

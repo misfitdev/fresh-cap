@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@cap/database/auth/session";
+import { buildEnv } from "@cap/env";
 import { redirect } from "next/navigation";
 
 export default async function OnboardingStepLayout({
@@ -35,7 +36,15 @@ export default async function OnboardingStepLayout({
 						? Boolean(steps.inviteTeam)
 						: Boolean(steps.download);
 
-	const firstIncomplete = ordered.find((s) => !isComplete(s)) ?? "download";
+	const firstIncomplete =
+		ordered.find((s) => {
+			if (
+				buildEnv.NEXT_PUBLIC_IS_CAP !== "true" &&
+				(s === "custom-domain" || s === "invite-team")
+			)
+				return false;
+			return !isComplete(s);
+		}) ?? "download";
 
 	if (currentStep !== firstIncomplete) {
 		redirect(`/onboarding/${firstIncomplete}`);

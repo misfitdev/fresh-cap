@@ -2,6 +2,7 @@ import { GlassMark, GlassWordmark, useGlassLogoIds } from "./glass-logo";
 
 export const Logo = ({
 	className,
+	productName,
 	showVersion,
 	showBeta,
 	white,
@@ -10,6 +11,7 @@ export const Logo = ({
 	style,
 }: {
 	className?: string;
+	productName?: string;
 	showVersion?: boolean;
 	showBeta?: boolean;
 	white?: boolean;
@@ -22,18 +24,28 @@ export const Logo = ({
 	return (
 		<div className="flex items-center">
 			<svg
-				viewBox={viewBoxDimensions}
+				viewBox={productName ? "0 0 40 40" : viewBoxDimensions}
 				xmlns="http://www.w3.org/2000/svg"
 				preserveAspectRatio="xMidYMid meet"
 				fill="none"
 				style={style}
 				role="img"
-				aria-label="Cap Logo"
+				aria-label={productName ?? "Cap Logo"}
 				className={className}
 			>
 				<GlassMark ids={ids} />
-				{!hideLogoName && <GlassWordmark ids={ids} white={white} />}
+				{!hideLogoName && !productName && (
+					<GlassWordmark ids={ids} white={white} />
+				)}
 			</svg>
+			{productName && !hideLogoName && (
+				<span
+					aria-hidden="true"
+					className="ml-1.5 whitespace-nowrap text-base font-semibold"
+				>
+					{productName}
+				</span>
+			)}
 			{showVersion && (
 				<span
 					className={`text-[10px] font-medium ${

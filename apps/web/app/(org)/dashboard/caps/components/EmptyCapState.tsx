@@ -35,7 +35,7 @@ export const EmptyCapState: React.FC<EmptyCapStateProps> = ({ userName }) => {
 						Hey{userName ? ` ${userName}` : ""}! Record your first Cap
 					</p>
 					<p className="max-w-md text-sm text-gray-10">
-						Craft your narrative with Cap - get projects done quicker.
+						Craft your narrative with Fresh Cap and get projects done quicker.
 					</p>
 				</div>
 				<div className="flex flex-wrap gap-2 justify-center items-center mt-4">
@@ -46,7 +46,7 @@ export const EmptyCapState: React.FC<EmptyCapStateProps> = ({ userName }) => {
 						variant="dark"
 					>
 						<FontAwesomeIcon className="size-3.5" icon={faDownload} />
-						Download Cap
+						Download desktop app
 					</Button>
 					<WebRecorderDialog />
 					{showChromeButton && (

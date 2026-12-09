@@ -115,7 +115,7 @@ export function ChangeEmail({
 			}
 			toast.error(
 				result.status === "taken"
-					? "That email address already has a Cap account."
+					? "That email address already has a Fresh Cap account."
 					: result.status === "not_allowed"
 						? "That email address can't be used with Cap."
 						: result.status === "managed"

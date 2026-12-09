@@ -37,7 +37,7 @@ export function WelcomePage() {
 
 	return (
 		<Base
-			title="Welcome to Cap"
+			title="Welcome to Fresh Cap"
 			description="Let's get you started"
 			hideBackButton
 		>

@@ -1321,7 +1321,8 @@ export const ShareHeader = ({
 																? "Edit call to action"
 																: "Add call to action"}
 														</p>
-														{!data.owner.isPro ? (
+														{buildEnv.NEXT_PUBLIC_IS_CAP === "true" &&
+														!data.owner.isPro ? (
 															<span className="ml-auto pl-3 text-xs text-gray-10">
 																Pro
 															</span>

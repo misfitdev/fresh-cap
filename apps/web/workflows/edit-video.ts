@@ -47,6 +47,7 @@ import {
 	remapCurrentOutputTimeThroughEdit,
 } from "@/lib/video-edits";
 import { decodeStorageVideo } from "@/lib/video-storage";
+import { isVideoTranscriptionConfigured } from "@/lib/video-transcription-provider";
 import { runWorkflowPromise } from "@/lib/workflow-runtime";
 
 interface EditVideoWorkflowPayload {
@@ -579,7 +580,7 @@ async function queueTranscriptionRegeneration(
 ): Promise<void> {
 	"use step";
 
-	if (!serverEnv().ASSEMBLY_API_KEY) return;
+	if (!isVideoTranscriptionConfigured()) return;
 	try {
 		const result = await transcribeVideo(
 			videoId as Video.VideoId,

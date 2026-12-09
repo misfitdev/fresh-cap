@@ -25,10 +25,8 @@ import {
 } from "@/lib/api-errors";
 import { keyHashCandidates } from "@/lib/developer-key-hash";
 import {
-	DEVELOPER_KEY_REQUESTS_PER_MINUTE,
-	DEVELOPER_OWNER_REQUESTS_PER_MINUTE,
 	DEVELOPER_RATE_LIMIT_WINDOW_SECONDS,
-	DEVELOPER_UPLOAD_TOKEN_REQUESTS_PER_MINUTE,
+	developerRateLimitPolicy,
 } from "@/lib/developer-rate-limits";
 import {
 	CREATE_UPLOAD_PATH,
@@ -128,10 +126,9 @@ async function countRequest(
 	}
 	const { count, resetAt } = entry;
 
-	const shared = await sharedRateLimitDecision(ruleId, {
-		key: sharedKey,
-		headers,
-	});
+	const shared = developerRateLimitPolicy().useSharedRules
+		? await sharedRateLimitDecision(ruleId, { key: sharedKey, headers })
+		: undefined;
 	return {
 		limited: shared ?? count > limit,
 		shared: shared !== undefined,
@@ -177,16 +174,20 @@ function rateLimited(
 	);
 }
 
-const KEY_RATE_LIMIT: DeveloperRateLimit = {
-	ruleId: RATE_LIMIT_IDS.DEVELOPER_API_KEY,
-	limit: DEVELOPER_KEY_REQUESTS_PER_MINUTE,
-	subject: "key",
-};
-const OWNER_RATE_LIMIT: DeveloperRateLimit = {
-	ruleId: RATE_LIMIT_IDS.DEVELOPER_API_OWNER,
-	limit: DEVELOPER_OWNER_REQUESTS_PER_MINUTE,
-	subject: "account, across all of its keys,",
-};
+function keyRateLimit(): DeveloperRateLimit {
+	return {
+		ruleId: RATE_LIMIT_IDS.DEVELOPER_API_KEY,
+		limit: developerRateLimitPolicy().key,
+		subject: "key",
+	};
+}
+function ownerRateLimit(): DeveloperRateLimit {
+	return {
+		ruleId: RATE_LIMIT_IDS.DEVELOPER_API_OWNER,
+		limit: developerRateLimitPolicy().owner,
+		subject: "account, across all of its keys,",
+	};
+}
 // The console's webhook actions spend the account's REST budget: the same
 // firewall rule and key, and the same counter here when the firewall cannot
 // answer.
@@ -194,20 +195,23 @@ export async function developerOwnerRequestLimited(
 	ownerId: string,
 	headers: Headers,
 ): Promise<boolean> {
+	if (!developerRateLimitPolicy().enabled) return false;
 	const window = await countRequest(
 		headers,
-		OWNER_RATE_LIMIT,
+		ownerRateLimit(),
 		ownerId,
 		ownerId,
 	);
 	return window.limited;
 }
 
-const UPLOAD_TOKEN_RATE_LIMIT: DeveloperRateLimit = {
-	ruleId: RATE_LIMIT_IDS.DEVELOPER_UPLOAD_TOKEN,
-	limit: DEVELOPER_UPLOAD_TOKEN_REQUESTS_PER_MINUTE,
-	subject: "upload token",
-};
+function uploadTokenRateLimit(): DeveloperRateLimit {
+	return {
+		ruleId: RATE_LIMIT_IDS.DEVELOPER_UPLOAD_TOKEN,
+		limit: developerRateLimitPolicy().uploadToken,
+		subject: "upload token",
+	};
+}
 
 // A credential that was refused is remembered with the address that sent it,
 // so sending it again is refused at once: no lookup, and it does not count
@@ -271,6 +275,7 @@ function rememberAccepted(credential: string) {
 }
 
 function authFailuresBlocked(c: Context): boolean {
+	if (!developerRateLimitPolicy().enabled) return false;
 	const address = rateLimitClientAddress(c.req.raw.headers);
 	if (!address) return false;
 	const until = blockedAddresses.get(address);
@@ -281,6 +286,7 @@ function authFailuresBlocked(c: Context): boolean {
 }
 
 async function tooManyAuthFailures(c: Context): Promise<boolean> {
+	if (!developerRateLimitPolicy().enabled) return false;
 	const limited = await isRateLimited(RATE_LIMIT_IDS.DEVELOPER_AUTH_FAILURE, {
 		headers: c.req.raw.headers,
 	});
@@ -436,18 +442,21 @@ export const developerRateLimiter = createMiddleware<{
 		return c.json(unknownSecretKey(), 401);
 	}
 	setDeveloperSecretKey(c, key);
+	if (!developerRateLimitPolicy().enabled) return next();
 	rememberAccepted(credential);
+	const keyRule = keyRateLimit();
+	const ownerRule = ownerRateLimit();
 
 	const [byKey, byOwner] = await Promise.all([
-		countDeveloperRequest(c, KEY_RATE_LIMIT, credential, digest),
-		countDeveloperRequest(c, OWNER_RATE_LIMIT, key.ownerId, key.ownerId),
+		countDeveloperRequest(c, keyRule, credential, digest),
+		countDeveloperRequest(c, ownerRule, key.ownerId, key.ownerId),
 	]);
-	setRateLimitHeaders(c, KEY_RATE_LIMIT, byKey);
-	if (byKey.limited) return rateLimited(c, KEY_RATE_LIMIT, byKey);
+	setRateLimitHeaders(c, keyRule, byKey);
+	if (byKey.limited) return rateLimited(c, keyRule, byKey);
 	if (byOwner.limited) {
 		c.header("X-RateLimit-Remaining", "0");
 		c.header("X-RateLimit-Reset", resetSeconds(byOwner));
-		return rateLimited(c, OWNER_RATE_LIMIT, byOwner);
+		return rateLimited(c, ownerRule, byOwner);
 	}
 	await next();
 });
@@ -457,7 +466,11 @@ export const developerRateLimiter = createMiddleware<{
 // route still gives the refusal its usual wording.
 export const developerUploadRateLimiter = createMiddleware(async (c, next) => {
 	const credential = bearerCredential(c);
-	if (!credential?.startsWith(UPLOAD_TOKEN_PREFIX)) return next();
+	if (
+		!credential?.startsWith(UPLOAD_TOKEN_PREFIX) ||
+		!developerRateLimitPolicy().enabled
+	)
+		return next();
 
 	const check = verifyDeveloperUploadToken(credential);
 	if (!check.ok) {
@@ -470,14 +483,15 @@ export const developerUploadRateLimiter = createMiddleware(async (c, next) => {
 		return next();
 	}
 
+	const rule = uploadTokenRateLimit();
 	const window = await countDeveloperRequest(
 		c,
-		UPLOAD_TOKEN_RATE_LIMIT,
+		rule,
 		credential,
 		await credentialDigest(credential),
 	);
-	setRateLimitHeaders(c, UPLOAD_TOKEN_RATE_LIMIT, window);
-	if (window.limited) return rateLimited(c, UPLOAD_TOKEN_RATE_LIMIT, window);
+	setRateLimitHeaders(c, rule, window);
+	if (window.limited) return rateLimited(c, rule, window);
 	await next();
 });
 

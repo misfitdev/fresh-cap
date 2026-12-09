@@ -8,7 +8,9 @@ import { FontAwesomeIcon } from "@/components/FontAwesomeIcon";
 
 export default function Stepper({
 	completedSteps,
+	showPaidSteps,
 }: {
+	showPaidSteps: boolean;
 	completedSteps: {
 		welcome?: boolean;
 		organizationSetup?: boolean;
@@ -38,20 +40,24 @@ export default function Stepper({
 			name: "Organization Setup",
 			completed: completedSteps.organizationSetup || false,
 		},
+		...(showPaidSteps
+			? [
+					{
+						id: "3",
+						name: "Custom Domain",
+						completed: !!completedSteps.customDomain,
+					},
+					{
+						id: "4",
+						name: "Invite your team",
+						completed: !!completedSteps.inviteTeam,
+					},
+				]
+			: []),
 		{
-			id: "3",
-			name: "Custom Domain",
-			completed: completedSteps.customDomain || false,
-		},
-		{
-			id: "4",
-			name: "Invite your team",
-			completed: completedSteps.inviteTeam || false,
-		},
-		{
-			id: "5",
+			id: showPaidSteps ? "5" : "3",
 			name: "Download",
-			completed: completedSteps.download || false,
+			completed: !!completedSteps.download,
 		},
 	];
 
@@ -141,7 +147,10 @@ const MobileStepper = ({
 			</div>
 			<div>
 				<p className="text-[13px] text-gray-10">
-					Step <span className="text-gray-11">{activeStep.id}/5</span>
+					Step{" "}
+					<span className="text-gray-11">
+						{activeStep.id}/{steps.length}
+					</span>
 				</p>
 			</div>
 		</div>

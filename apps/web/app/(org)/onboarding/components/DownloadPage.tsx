@@ -1,5 +1,6 @@
 "use client";
 
+import { buildEnv } from "@cap/env";
 import { Button, LogoBadge } from "@cap/ui";
 import { useDetectPlatform } from "hooks/useDetectPlatform";
 import { Clapperboard, Zap } from "lucide-react";
@@ -35,6 +36,7 @@ const recordingModes = [
 export function DownloadPage() {
 	const { platform, isIntel } = useDetectPlatform();
 	const loading = platform === null;
+	const isCapCloud = buildEnv.NEXT_PUBLIC_IS_CAP === "true";
 	const router = useRouter();
 
 	return (
@@ -43,9 +45,13 @@ export function DownloadPage() {
 				<div className="flex flex-col gap-6 justify-center items-center">
 					<LogoBadge className="mx-auto w-auto h-12" />
 					<div className="space-y-1 text-center">
-						<h1 className="text-3xl font-medium text-gray-12">Download Cap</h1>
+						<h1 className="text-3xl font-medium text-gray-12">
+							Get the desktop app for Fresh Cap
+						</h1>
 						<p className="text-lg text-center text-gray-11 text-pretty">
-							Start recording beautiful screen recordings today
+							{isCapCloud
+								? "Start recording with Cap Desktop."
+								: "Choose an installer for your operating system."}
 						</p>
 					</div>
 				</div>
@@ -70,11 +76,13 @@ export function DownloadPage() {
 				<Button
 					variant="blue"
 					size="lg"
-					href={getDownloadUrl(platform, isIntel)}
+					href={isCapCloud ? getDownloadUrl(platform, isIntel) : "/download"}
 					className="hidden justify-center items-center py-6 font-medium text-white lg:flex"
 				>
 					{!loading && getPlatformIcon(platform)}
-					{getDownloadButtonText(platform, loading, isIntel)}
+					{isCapCloud
+						? getDownloadButtonText(platform, loading, isIntel)
+						: "View downloads"}
 				</Button>
 				<Button
 					onClick={() =>

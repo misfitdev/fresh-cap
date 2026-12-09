@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 		description:
 			"Learn how Cap's screen recorder helps educators create engaging lessons, manage student feedback, and streamline remote learning.",
 		url: "https://cap.so/solutions/online-classroom-tools",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

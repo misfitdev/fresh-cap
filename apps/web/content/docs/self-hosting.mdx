@@ -15,9 +15,9 @@ You can upload videos to it from the dashboard or from Cap Desktop.
 The fastest way to self-host Cap is with Docker Compose. This single command will start everything you need:
 
 ```bash
-git clone https://github.com/CapSoftware/Cap.git
-cd Cap
-docker compose up -d
+git clone https://github.com/misfitdev/fresh-cap.git
+cd fresh-cap
+docker compose up -d --build
 ```
 
 That's it! Cap will be available at `http://localhost:3000`.
@@ -45,10 +45,10 @@ Best for VPS, home servers, or any Docker-capable host.
 
 **Steps:**
 1. Clone the repository
-2. Run `docker compose up -d`
+2. Run `docker compose up -d --build`
 3. Access Cap at `http://localhost:3000`
 
-> **Note:** The main `docker-compose.yml` builds the media server from source, so a full clone of the repository is required. The Coolify compose file uses a pre-built image from `ghcr.io` instead.
+> Both Compose files build Fresh Cap Web from the fork. The standard file also builds the media server from source.
 
 **Custom configuration:**
 
@@ -72,19 +72,41 @@ MINIO_ROOT_PASSWORD=your-minio-password
 
 Browsers upload recordings straight to the storage bucket. If you point Cap at your own S3-compatible bucket instead of the bundled MinIO, configure the bucket's CORS for your Cap URL and expose the `ETag` response header (see the CORS sections for [AWS S3](/docs/s3-config/aws-s3#configure-cors) and [Cloudflare R2](/docs/s3-config/cloudflare-r2#prepare-r2)). Without `ETag`, recordings from the web recorder and the Chrome extension fail to upload.
 
-### Option 2: Railway (One-Click)
+### Host desktop installers
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template/PwpGcf)
+Fresh Cap lists the installers you publish at `/download`. Mount a dedicated
+host directory into the `cap-web` container at `/downloads` using a Compose
+override:
 
-Railway provides a fully managed deployment with automatic SSL and scaling.
-Login credentials appear in Railway's Deploy Logs after deployment.
+```yaml
+services:
+  cap-web:
+    volumes:
+      - /path/to/your/installers:/downloads:ro
+```
 
-### Option 3: Coolify
+Name your installer for its platform:
+
+| Platform | Filename |
+| --- | --- |
+| macOS Apple Silicon | `Fresh-Cap-macOS-arm64.dmg` |
+| macOS Intel | `Fresh-Cap-macOS-x64.dmg` |
+| Windows x64 | `Fresh-Cap-Windows-x64.exe` |
+| Linux Debian / Ubuntu | `Fresh-Cap-Linux-x64.deb` |
+| Linux AppImage | `Fresh-Cap-Linux-x64.AppImage` |
+| Linux RPM | `Fresh-Cap-Linux-x64.rpm` |
+| Linux Arch | `Fresh-Cap-Linux-x64.pkg.tar.zst` |
+
+Fresh Cap lists each nonempty installer file when it becomes available. The
+download page is public. For a non-Docker deployment, set `FRESH_CAP_DOWNLOAD_DIR`
+to the absolute directory containing your installers.
+
+### Option 2: Coolify
 
 For Coolify users, use `docker-compose.coolify.yml` which includes environment variable placeholders:
 
 1. Create a new Docker Compose project in Coolify
-2. Point to the Cap repository
+2. Point to the Fresh Cap repository
 3. Set compose file to `docker-compose.coolify.yml`
 4. Configure environment variables in Coolify's UI
 5. Deploy
@@ -126,6 +148,62 @@ CAP_VIDEOS_DEFAULT_PUBLIC=false
 - `CAP_BLOCKED_SIGNUP_DOMAINS` applies to existing users too: a blocked address can't sign in, and its existing web sessions and Cap app sign-ins (desktop, Chrome extension) stop working.
 - Neither setting adds users to an organization. Unless WorkOS SSO adds them to its organization, new users who weren't invited start in their own organization.
 - `CAP_VIDEOS_DEFAULT_PUBLIC` defaults to `true`. An organization whose default video visibility is set to private keeps new videos private either way.
+
+## Developer API
+
+Fresh Cap keeps the developer upload, playback, and transcription APIs available
+without prepaid credits. App API keys and their access permissions still apply.
+
+Request limits default to the values below. Set `DEVELOPER_RATE_LIMITS_ENABLED`
+to `false` to disable these request limits. The values are per minute and can be
+set on `cap-web`. Custom limits are applied by each web instance.
+
+```bash
+DEVELOPER_RATE_LIMITS_ENABLED=true
+DEVELOPER_RATE_LIMIT_KEY=300
+DEVELOPER_RATE_LIMIT_OWNER=1200
+DEVELOPER_RATE_LIMIT_UPLOAD_TOKEN=1200
+DEVELOPER_RATE_LIMIT_AUTH_FAILURE=300
+```
+
+These settings apply to API requests. Media size and duration limits still apply.
+
+## Direct SAML sign-in
+
+Fresh Cap can use an operator-configured SAML identity provider for one
+organization. Set `SAML_ORGANIZATION_ID` on the `cap-web` service to select your workspace.
+The workspace owner can then enter provider settings under **Organization settings → Security → SAML SSO**. Serve Fresh Cap over HTTPS before using SAML sign-in. You can also supply the provider settings through environment variables:
+
+```bash
+SAML_IDP_SSO_URL=https://identity.example.com/saml/login
+SAML_IDP_ENTITY_ID=https://identity.example.com/saml
+SAML_IDP_CERT="-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
+SAML_ORGANIZATION_ID=your-workspace-id
+SAML_EMAIL_ATTRIBUTE=email
+```
+
+Import the service provider metadata from `/api/auth/saml/metadata` on your
+Fresh Cap domain. Configure the provider to sign assertions and send each
+user’s verified work email in the named attribute. Users start with **Login
+with SAML SSO** in Fresh Cap and must already be members of the configured
+organization. There is no billing check on this sign-in path.
+
+## Directory provisioning
+
+A single organization can accept SCIM user provisioning directly from its
+identity provider. Use the base URL `/api/scim/v2` on your Fresh Cap domain.
+Supply a randomly generated bearer token of at least 32 characters to the
+identity provider and configure the same token on the server:
+
+```bash
+SCIM_BEARER_TOKEN=your-random-token
+SCIM_ORGANIZATION_ID=your-workspace-id
+SCIM_EMAIL_DOMAINS=example.com
+```
+
+The endpoint supports listing, creating, activating, and deactivating users
+through SCIM PATCH. Provision the user before their first direct SAML login.
+The organization owner cannot be deprovisioned through SCIM.
 
 ## Email Configuration
 
@@ -206,7 +284,26 @@ AI_CHAT_MODEL=your-model     # Support chat
 AI_STREAM_MODEL=your-model   # Streaming docs Ask AI
 ```
 
-To keep transcription in the EU, set:
+### Bring your own transcription model
+
+Set a base URL and model name for an OpenAI-compatible transcription server.
+Fresh Cap uses it for recording captions and editable transcripts, including
+backfills. The URL must be reachable from the `cap-web` container.
+
+```bash
+TRANSCRIPTION_BASE_URL=http://transcriber:8000/v1
+TRANSCRIPTION_MODEL=your-whisper-model
+TRANSCRIPTION_API_KEY=your-key  # Only if the endpoint requires one
+```
+
+The endpoint must accept MP3 and MP4 audio at `/audio/transcriptions` and
+return `verbose_json` with word timestamps. With a custom model configured,
+recording transcription and the developer transcription API use that endpoint.
+Live captions wait for the recording transcription to finish in this mode.
+
+### AssemblyAI regional endpoint
+
+To keep AssemblyAI transcription in the EU, set:
 
 ```bash
 ASSEMBLY_BASE_URL=https://api.eu.assemblyai.com

@@ -252,6 +252,34 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
+describe("operator-configured developer limits", () => {
+	it("enforces the configured key limit", async () => {
+		vi.stubEnv("DEVELOPER_RATE_LIMIT_KEY", "1");
+		const key = freshKey("csk");
+		const first = await getUsage(key);
+		expect(first.status).toBe(200);
+		expect(rateLimit(first)).toMatchObject({ limit: "1", remaining: "0" });
+		expect((await getUsage(key)).status).toBe(429);
+	});
+
+	it("skips request quotas without disabling credential validation", async () => {
+		vi.stubEnv("DEVELOPER_RATE_LIMITS_ENABLED", "false");
+		vi.stubEnv("DEVELOPER_RATE_LIMIT_KEY", "1");
+		const key = freshKey("csk");
+		expect((await getUsage(key)).status).toBe(200);
+		const second = await getUsage(key);
+		expect(second.status).toBe(200);
+		expect(rateLimit(second)).toEqual({
+			limit: null,
+			remaining: null,
+			reset: null,
+			retryAfter: null,
+		});
+		mocks.keyRows = [];
+		expect((await getUsage(freshKey("csk"))).status).toBe(401);
+	});
+});
+
 describe("rate limit headers", () => {
 	it("counts down on every response and resets with the window", async () => {
 		vi.useFakeTimers();
@@ -1688,7 +1716,23 @@ describe("usage", () => {
 		});
 	});
 
+	it("reports zero rates on self-hosted installs", async () => {
+		vi.stubEnv("NEXT_PUBLIC_IS_CAP", undefined);
+		const { rates } = await usage();
+		expect(rates).toMatchObject({
+			storageDollarsPer1000MinutesPerMonth: {
+				"1080p": 0,
+				"1440p": 0,
+				"2160p": 0,
+			},
+			deliveryDollarsPer1000Minutes: 0,
+			speechDollarsPerHour: 0,
+			uploadAdmissionDays: 0,
+		});
+	});
+
 	it("publishes the rates the pricing module charges", async () => {
+		vi.stubEnv("NEXT_PUBLIC_IS_CAP", "true");
 		const { rates } = await usage();
 
 		expect(rates).toEqual({

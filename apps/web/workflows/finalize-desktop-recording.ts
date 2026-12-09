@@ -41,6 +41,7 @@ import {
 import { getMediaServerCapacityDelay } from "@/lib/media-server-backpressure";
 import { transcribeVideo } from "@/lib/transcribe";
 import { decodeStorageVideo } from "@/lib/video-storage";
+import { isVideoTranscriptionConfigured } from "@/lib/video-transcription-provider";
 import { runWorkflowPromise } from "@/lib/workflow-runtime";
 
 interface FinalizeDesktopRecordingWorkflowPayload {
@@ -934,7 +935,7 @@ async function queueFinalizedRecordingTranscription(
 ): Promise<boolean> {
 	"use step";
 
-	if (!serverEnv().ASSEMBLY_API_KEY) return true;
+	if (!isVideoTranscriptionConfigured()) return true;
 	try {
 		const [[owner], [video]] = await Promise.all([
 			db()

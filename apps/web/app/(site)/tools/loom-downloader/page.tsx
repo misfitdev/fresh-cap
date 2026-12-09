@@ -12,7 +12,7 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "Loom video downloader: download Loom videos | Cap",
+	title: "Loom video downloader: download Loom videos | Fresh Cap",
 	description:
 		"Download a Loom video from its share link. Cap is an open source screen recorder with instant share links, and Cap Pro can import Loom videos into Cap.",
 	keywords: [
@@ -34,11 +34,11 @@ export const metadata: Metadata = {
 		"switch from loom",
 	],
 	openGraph: {
-		title: "Loom video downloader: download Loom videos | Cap",
+		title: "Loom video downloader: download Loom videos | Fresh Cap",
 		description:
 			"Download a Loom video from its share link. Cap is an open source screen recorder with instant share links, and Cap Pro can import Loom videos into Cap.",
 		url: "https://cap.so/tools/loom-downloader",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		type: "website",
 		images: [
 			{
@@ -51,7 +51,7 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "Loom video downloader: download Loom videos | Cap",
+		title: "Loom video downloader: download Loom videos | Fresh Cap",
 		description:
 			"Download a Loom video from its share link. Cap is an open source screen recorder with instant share links, and Cap Pro can import Loom videos into Cap.",
 		images: [ogImage],

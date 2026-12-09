@@ -49,12 +49,9 @@ export const DesktopNav = () => {
 				<div className="flex justify-between items-center px-4 pt-4 mb-3 w-full truncate shrink-0 min-h-8">
 					<Link href="/dashboard">
 						<Logo
+							productName="Fresh Cap"
 							hideLogoName={sidebarCollapsed}
-							viewBoxDimensions={sidebarCollapsed ? "0 0 40 40" : "0 0 120 40"}
-							className={clsx(
-								"w-[96px] h-8",
-								sidebarCollapsed ? "mx-auto" : "",
-							)}
+							className={clsx("size-8", sidebarCollapsed ? "mx-auto" : "")}
 						/>
 					</Link>
 					<Tooltip

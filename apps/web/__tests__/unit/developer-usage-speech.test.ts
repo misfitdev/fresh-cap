@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const context = vi.hoisted(() => ({
 	fake: null as null | {
@@ -70,6 +70,7 @@ const seed = (id: string, row: Record<string, unknown>) =>
 	fake().seed(developerTranscripts, { id, appId: "app-1", ...row });
 
 beforeEach(() => {
+	vi.stubEnv("NEXT_PUBLIC_IS_CAP", "true");
 	fake().reset();
 	fake().seed(developerCreditAccounts, {
 		id: "account-1",
@@ -77,6 +78,8 @@ beforeEach(() => {
 		balanceMicroCredits: 949_286,
 	});
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("speech usage for an app", () => {
 	it("is empty for an app that has transcribed nothing this month", async () => {

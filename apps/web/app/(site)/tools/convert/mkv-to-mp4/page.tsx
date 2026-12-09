@@ -11,7 +11,7 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "MKV to MP4 Converter | Free Online Video Converter | Cap",
+	title: "MKV to MP4 Converter | Free Online Video Converter | Fresh Cap",
 	description:
 		"Convert MKV videos to widely supported MP4 format directly in your browser. Free online converter with no uploads needed for maximum privacy.",
 	openGraph: {

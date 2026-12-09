@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { developerCreditBillingEnabled } from "@/lib/developer-credit-billing-policy";
 import {
 	MICRO_CREDITS_PER_DOLLAR,
 	SPEECH_DOLLARS_PER_HOUR,
@@ -27,6 +28,7 @@ export const app = new Hono<{
 
 app.get("/", async (c) => {
 	const appId = c.get("developerAppId");
+	const billed = developerCreditBillingEnabled();
 
 	const [billing, credit, delivered] = await Promise.all([
 		getInfraBilling(appId),
@@ -53,17 +55,22 @@ app.get("/", async (c) => {
 			upload,
 			storage: {
 				...infraStorageJson(storage),
-				storedMonthlyMicroCredits: Math.round(stored.monthlyMicroCredits),
+				storedMonthlyMicroCredits: billed
+					? Math.round(stored.monthlyMicroCredits)
+					: 0,
 			},
 			...speech,
 			delivery: deliveryJson(delivered),
 			rates: {
 				microCreditsPerDollar: MICRO_CREDITS_PER_DOLLAR,
-				storageDollarsPer1000MinutesPerMonth:
-					INFRA_STORAGE_DOLLARS_PER_1000_MINUTES_PER_MONTH,
-				deliveryDollarsPer1000Minutes: INFRA_DELIVERY_DOLLARS_PER_1000_MINUTES,
-				speechDollarsPerHour: SPEECH_DOLLARS_PER_HOUR,
-				uploadAdmissionDays: UPLOAD_ADMISSION_DAYS,
+				storageDollarsPer1000MinutesPerMonth: billed
+					? INFRA_STORAGE_DOLLARS_PER_1000_MINUTES_PER_MONTH
+					: { "1080p": 0, "1440p": 0, "2160p": 0 },
+				deliveryDollarsPer1000Minutes: billed
+					? INFRA_DELIVERY_DOLLARS_PER_1000_MINUTES
+					: 0,
+				speechDollarsPerHour: billed ? SPEECH_DOLLARS_PER_HOUR : 0,
+				uploadAdmissionDays: billed ? UPLOAD_ADMISSION_DAYS : 0,
 			},
 		},
 	});

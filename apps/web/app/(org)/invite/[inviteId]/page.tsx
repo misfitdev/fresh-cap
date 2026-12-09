@@ -27,7 +27,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 	}
 
 	return {
-		title: `Join ${invite.organizationName} on Cap`,
+		title: `Join ${invite.organizationName} on Fresh Cap`,
 		description: `You've been invited to join ${invite.organizationName} on Cap.`,
 	};
 }

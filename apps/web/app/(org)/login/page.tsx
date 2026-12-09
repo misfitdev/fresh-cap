@@ -15,6 +15,7 @@ export default async function LoginPage(props: {
 		organizationId?: string | string[];
 		connection_id?: string | string[];
 		mobileProvider?: string | string[];
+		saml?: string | string[];
 		sso?: string | string[];
 		error?: string | string[];
 	}>;
@@ -23,11 +24,12 @@ export default async function LoginPage(props: {
 		props.searchParams,
 		getCurrentUser(),
 	]);
-	const [organizationId, connectionId, mobileProvider, sso, error] = [
+	const [organizationId, connectionId, mobileProvider, sso, saml, error] = [
 		searchParams.organizationId,
 		searchParams.connection_id,
 		searchParams.mobileProvider,
 		searchParams.sso,
+		searchParams.saml,
 		searchParams.error,
 	].map((value) => (Array.isArray(value) ? value[0] : value));
 	const isSsoEntry = Boolean(
@@ -35,6 +37,7 @@ export default async function LoginPage(props: {
 			connectionId ||
 			mobileProvider === "workos" ||
 			sso === "1" ||
+			saml === "1" ||
 			error === "SsoSessionExpired" ||
 			error === "SsoSignInFailed" ||
 			error === "SsoMissingProfileAttributes" ||

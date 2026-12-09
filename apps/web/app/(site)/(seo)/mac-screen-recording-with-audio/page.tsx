@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 		description:
 			"Record your Mac screen with system audio and microphone using Cap. Native internal audio capture — no BlackHole, no plugins. Free and open-source for macOS.",
 		url: "https://cap.so/mac-screen-recording-with-audio",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

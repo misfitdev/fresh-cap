@@ -6,6 +6,7 @@ import {
 import { and, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { cache } from "react";
 import { API_DOCS_URL } from "@/lib/api-errors";
+import { developerCreditBillingEnabled } from "@/lib/developer-credit-billing-policy";
 import {
 	type BillableVideo,
 	UPLOAD_ADMISSION_DAYS,
@@ -613,8 +614,20 @@ async function appStanding(
 
 export const getInfraAppStanding = cache(
 	async (appId: string): Promise<InfraAppStanding> =>
-		(await appStanding(appId, new Date())).standing,
+		developerCreditBillingEnabled()
+			? (await appStanding(appId, new Date())).standing
+			: ACTIVE,
 );
+
+const unmeteredAdmission: InfraUploadAdmission = {
+	allowed: true,
+	reason: null,
+	standing: ACTIVE,
+	balanceMicroCredits: 0,
+	requiredMicroCredits: 0,
+	shortfallMicroCredits: 0,
+	message: null,
+};
 
 export function uploadAdmission({
 	balanceMicroCredits,
@@ -707,6 +720,17 @@ export async function getInfraBilling(
 	executor?: InfraDbExecutor,
 	options: { excludeVideoId?: string; storage?: AppStorage } = {},
 ) {
+	if (!developerCreditBillingEnabled()) {
+		const storage =
+			options.storage ??
+			(await getAppStorage(appId, newVideo, executor, { ...options, now }));
+		return {
+			standing: ACTIVE,
+			storage,
+			stored: storage.stored,
+			admission: unmeteredAdmission,
+		};
+	}
 	const [{ account, lastCharge, standing }, storage] = executor
 		? [
 				await appStanding(appId, now, executor),
@@ -745,16 +769,20 @@ export async function getInfraUploadAdmission(
 	executor?: InfraDbExecutor,
 	options: { excludeVideoId?: string; storage?: AppStorage } = {},
 ): Promise<InfraUploadAdmission> {
+	if (!developerCreditBillingEnabled()) return unmeteredAdmission;
 	return (await getInfraBilling(appId, newVideo, new Date(), executor, options))
 		.admission;
 }
 
 export function infraStorageJson(storage: AppStorage) {
+	const billed = developerCreditBillingEnabled();
 	return {
 		minutesByTier: storage.stored.minutesByTier,
 		dailyChargeMinutesByTier: storage.dailyCharge.minutesByTier,
-		dailyMicroCredits: storage.dailyCharge.dailyMicroCredits,
-		monthlyMicroCredits: Math.round(storage.dailyCharge.monthlyMicroCredits),
+		dailyMicroCredits: billed ? storage.dailyCharge.dailyMicroCredits : 0,
+		monthlyMicroCredits: billed
+			? Math.round(storage.dailyCharge.monthlyMicroCredits)
+			: 0,
 	};
 }
 
