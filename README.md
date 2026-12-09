@@ -11,6 +11,21 @@ Get started with the [self-hosting guide](apps/web/content/docs/self-hosting.mdx
 The upstream project provides the original desktop and iOS clients. The source
 license and copyright notices are in [LICENSE](LICENSE).
 
+## Fresh Cap Release Branch
+
+Fresh Cap releases use the `fresh` branch. Sync the fork’s `main` with
+`CapSoftware/Cap`, then rebase before each release:
+
+```bash
+git fetch origin main fresh
+git switch fresh
+git rebase origin/main
+git push --force-with-lease origin fresh
+```
+
+Dispatch the build on `fresh`. The release check rejects a stale branch, a
+release from an older commit, or merge commits between `main` and `fresh`.
+
 ## Why Cap
 
 - **Record, edit, share.** Capture your screen, camera, and microphone, then share a link or export a finished video.
