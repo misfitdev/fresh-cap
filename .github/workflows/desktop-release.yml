@@ -67,6 +67,18 @@ jobs:
     env:
       CN_CHANNEL_FLAG: ${{ inputs.channel == 'nightly' && '--channel nightly' || '' }}
     steps:
+      - name: Checkout Fresh Cap release source
+        if: github.repository == 'misfitdev/fresh-cap'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify Fresh Cap release branch
+        if: github.repository == 'misfitdev/fresh-cap'
+        uses: ./.github/actions/fresh-release-guard
+        with:
+          release-sha: ${{ inputs.sha }}
+
       - name: Prepare release
         id: create_tag
         if: ${{ inputs.channel == 'stable' }}
