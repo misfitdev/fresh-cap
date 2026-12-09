@@ -3,7 +3,7 @@ import { SupportPage } from "@/components/pages/SupportPage";
 import { buildMarketingMetadata } from "@/lib/og/url";
 
 export const metadata: Metadata = buildMarketingMetadata({
-	title: "Support — Cap",
+	title: "Support — Fresh Cap",
 	description:
 		"Get help with Cap. Join our Discord community, email hello@cap.so, read the docs, or report an issue on GitHub.",
 	path: "/support",

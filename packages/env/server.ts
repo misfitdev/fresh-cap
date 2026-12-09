@@ -103,6 +103,14 @@ function createServerEnv() {
 			WORKOS_WEBHOOK_SECRET: z.string().optional(),
 
 			/// Generic OIDC
+			SCIM_BEARER_TOKEN: z.string().optional(),
+			SCIM_ORGANIZATION_ID: z.string().optional(),
+			SCIM_EMAIL_DOMAINS: z.string().optional(),
+			SAML_IDP_SSO_URL: z.string().optional(),
+			SAML_IDP_ENTITY_ID: z.string().optional(),
+			SAML_IDP_CERT: z.string().optional(),
+			SAML_ORGANIZATION_ID: z.string().optional(),
+			SAML_EMAIL_ATTRIBUTE: z.string().optional(),
 			OIDC_ISSUER: z.string().optional(),
 			OIDC_CLIENT_ID: z.string().optional(),
 			OIDC_CLIENT_SECRET: z.string().optional(),
@@ -206,6 +214,9 @@ function createServerEnv() {
 				),
 
 			/// AI providers
+			TRANSCRIPTION_BASE_URL: z.string().optional(),
+			TRANSCRIPTION_MODEL: z.string().optional(),
+			TRANSCRIPTION_API_KEY: z.string().optional(),
 			ASSEMBLY_API_KEY: z.string().optional().describe("Audio transcription"),
 			ASSEMBLY_BASE_URL: z
 				.string()

@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 		description:
 			"Cap is the best free screen recorder for Mac, with HD quality, no time limit in Studio Mode, and easy export. Ideal for tutorials, presentations, and educational videos.",
 		url: "https://cap.so/screen-recorder-mac",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "Best Screen Recorder for Mac | Cap",
+		title: "Best Screen Recorder for Mac | Fresh Cap",
 		description:
 			"Cap is the best free screen recorder for Mac, with HD quality, no time limit in Studio Mode, and easy export. Ideal for tutorials, presentations, and educational videos.",
 		images: [ogImage],

@@ -3,7 +3,7 @@ import { buildMarketingMetadata } from "@/lib/og/url";
 import { FeaturesPage } from "./FeaturesPage";
 
 export const metadata: Metadata = buildMarketingMetadata({
-	title: "Features - Cap",
+	title: "Features - Fresh Cap",
 	description:
 		"Discover all the powerful features Cap offers for screen recording, sharing, and collaboration. From AI-powered tools to advanced editing capabilities.",
 	path: "/features",

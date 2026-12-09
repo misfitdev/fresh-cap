@@ -499,6 +499,8 @@ async function findUserWithRetry(
 }
 
 export const POST = async (req: Request) => {
+	if (process.env.NEXT_PUBLIC_IS_CAP !== "true")
+		return new Response(null, { status: 404 });
 	console.log("Webhook received");
 	const buf = await req.text();
 	const sig = req.headers.get("Stripe-Signature") as string;

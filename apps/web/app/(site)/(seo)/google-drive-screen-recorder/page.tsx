@@ -34,7 +34,7 @@ export const metadata: Metadata = {
 		description:
 			"Connect Google Drive to Cap and store every shareable screen recording in your own Drive. For individuals and whole organizations. Open source, instant share links, served from your Drive.",
 		url: "https://cap.so/google-drive-screen-recorder",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -48,7 +48,7 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "Google Drive Screen Recorder | Cap",
+		title: "Google Drive Screen Recorder | Fresh Cap",
 		description:
 			"Connect Google Drive to Cap and store every shareable screen recording in your own Drive, for individuals or whole organizations.",
 		images: [ogImage],
