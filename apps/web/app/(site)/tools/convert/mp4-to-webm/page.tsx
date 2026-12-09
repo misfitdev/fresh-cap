@@ -11,7 +11,7 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "MP4 to WebM Converter | Free Online Video Converter | Cap",
+	title: "MP4 to WebM Converter | Free Online Video Converter | Fresh Cap",
 	description:
 		"Convert MP4 videos to WebM format for better web compatibility directly in your browser. Free online tool with no uploads required.",
 	openGraph: {

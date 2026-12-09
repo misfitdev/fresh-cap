@@ -4,7 +4,7 @@ import { DownloadStartedPage } from "@/components/pages/DownloadStartedPage";
 import { getDownloadTarget } from "@/lib/download";
 
 export const metadata: Metadata = {
-	title: "Your download has started | Cap",
+	title: "Your download has started | Fresh Cap",
 	robots: { index: false, follow: false },
 };
 

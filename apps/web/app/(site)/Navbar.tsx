@@ -16,14 +16,7 @@ export const Navbar = ({ stars }: NavbarProps) => {
 			<div className="flex gap-4 justify-between items-center px-5 mx-auto h-[68px] group-data-[island=true]:h-[60px] group-data-[island=true]:px-4 lg:h-[76px] lg:px-8 lg:group-data-[island=true]:h-[64px] lg:group-data-[island=true]:px-5 xl:gap-6">
 				<div className="flex gap-2 items-center lg:gap-3 xl:gap-6">
 					<Link passHref href="/home" className="shrink-0">
-						<Logo
-							className="transition-all duration-200 ease-out"
-							viewBoxDimensions="0 0 120 40"
-							style={{
-								width: 90,
-								height: 40,
-							}}
-						/>
+						<Logo productName="Fresh Cap" className="size-8" />
 					</Link>
 					<div className="hidden lg:flex">
 						<DesktopNavLinks />

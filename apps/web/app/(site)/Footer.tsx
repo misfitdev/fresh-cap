@@ -1,5 +1,6 @@
 "use client";
 
+import { buildEnv } from "@cap/env";
 import { Logo } from "@cap/ui/logo";
 import { faDiscord } from "@fortawesome/free-brands-svg-icons/faDiscord";
 import { faLinkedinIn } from "@fortawesome/free-brands-svg-icons/faLinkedinIn";
@@ -49,11 +50,15 @@ const footerLinks = {
 		{ label: "Support", href: "/support" },
 		{ label: "Email Support", href: "mailto:hello@cap.so" },
 		{ label: "Trust Portal", href: "https://trust.cap.so" },
-		{
-			label: "Chat Support",
-			href: "https://discord.gg/y8gdQ3WRN3",
-			isExternal: true,
-		},
+		...(buildEnv.NEXT_PUBLIC_IS_CAP === "true"
+			? [
+					{
+						label: "Chat Support",
+						href: "https://discord.gg/y8gdQ3WRN3",
+						isExternal: true,
+					},
+				]
+			: []),
 		{
 			label: "System Status",
 			href: "https://status.cap.so",
@@ -239,7 +244,7 @@ export const Footer = () => {
 				<div className="relative z-10">
 					<div className="flex flex-col gap-12 xl:flex-row xl:gap-16">
 						<div className="xl:w-[260px] xl:shrink-0">
-							<Logo className="w-[104px] h-auto" />
+							<Logo productName="Fresh Cap" className="size-9" />
 							<p className="mt-5 max-w-sm text-sm leading-6 text-gray-11">
 								The open source alternative to Loom. Lightweight, powerful, and
 								cross-platform — record and share in seconds.
@@ -266,7 +271,7 @@ export const Footer = () => {
 								title="Additional Links"
 								links={footerLinks.additional}
 							/>
-							<FooterColumn title="Cap" links={footerLinks.help} />
+							<FooterColumn title="Fresh Cap" links={footerLinks.help} />
 							<FooterColumn title="Use Cases" links={footerLinks.useCases} />
 							<FooterColumn
 								title="Tools"

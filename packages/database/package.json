@@ -70,6 +70,7 @@
 		"./auth/request-site": "./auth/request-site.ts",
 		"./auth/revoke-credentials": "./auth/revoke-credentials.ts",
 		"./auth/session": "./auth/session.ts",
+		"./auth/saml-login": "./auth/saml-login.ts",
 		"./auth/sso": "./auth/sso.ts",
 		"./auth/sso-state": "./auth/sso-state.ts",
 		"./schema": "./schema.ts",

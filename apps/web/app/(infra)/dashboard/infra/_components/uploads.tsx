@@ -527,10 +527,12 @@ async function uploadFile(
 export function UploadsProvider({
 	appId,
 	balanceMicroCredits,
+	billingEnabled,
 	children,
 }: {
 	appId: string;
 	balanceMicroCredits: number;
+	billingEnabled: boolean;
 	children: ReactNode;
 }) {
 	const router = useRouter();
@@ -541,7 +543,7 @@ export function UploadsProvider({
 	const balance = useRef(balanceMicroCredits);
 	// With no credit, the console uploads test videos so a first video can
 	// still be watched.
-	const test = balanceMicroCredits <= 0;
+	const test = billingEnabled && balanceMicroCredits <= 0;
 	const testRef = useRef(test);
 	testRef.current = test;
 	const [active, setActive] = useState<ActiveUpload | null>(null);

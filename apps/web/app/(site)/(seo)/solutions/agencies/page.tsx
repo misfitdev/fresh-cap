@@ -97,7 +97,7 @@ export const metadata: Metadata = {
 		description:
 			"Send clearer client updates in minutes. Share instant links with comments, or craft polished walkthroughs. Cap for Agencies on macOS & Windows.",
 		url: "https://cap.so/solutions/agencies",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

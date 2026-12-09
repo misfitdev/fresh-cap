@@ -12,18 +12,20 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "Record Screen — Free HD Screen Recorder with Instant Sharing | Cap",
+	title:
+		"Record Screen — Free HD Screen Recorder with Instant Sharing | Fresh Cap",
 	description:
 		"Record your screen in HD on Mac or Windows with Cap. Capture audio, webcam overlay, and share with a link instantly. Free, open-source, no watermarks, no time limits in Studio Mode.",
 	alternates: {
 		canonical: "https://cap.so/record-screen",
 	},
 	openGraph: {
-		title: "Record Screen — Free HD Screen Recorder with Instant Sharing | Cap",
+		title:
+			"Record Screen — Free HD Screen Recorder with Instant Sharing | Fresh Cap",
 		description:
 			"Record your screen in HD on Mac or Windows. Capture audio and webcam, then share with a link instantly. Free, open-source, no watermarks.",
 		url: "https://cap.so/record-screen",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -37,7 +39,8 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "Record Screen — Free HD Screen Recorder with Instant Sharing | Cap",
+		title:
+			"Record Screen — Free HD Screen Recorder with Instant Sharing | Fresh Cap",
 		description:
 			"Record your screen in HD on Mac or Windows. Capture audio and webcam, then share with a link instantly. Free, open-source, no watermarks.",
 		images: [ogImage],

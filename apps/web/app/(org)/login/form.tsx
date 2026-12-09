@@ -51,7 +51,7 @@ const passkeySignInErrors: Record<
 	string
 > = {
 	not_linked:
-		"That passkey isn't linked to a Cap account. Sign in with email, then add a passkey in your account settings.",
+		"That passkey isn't linked to a Fresh Cap account. Sign in with email, then add a passkey in your account settings.",
 	blocked:
 		"This account can't sign in. Contact support if you think this is a mistake.",
 	rate_limited: "Too many sign-in attempts. Wait a minute and try again.",
@@ -88,6 +88,7 @@ export function LoginForm() {
 	const passkeySignInPending = useRef(false);
 	const mobileAppleSignInStarted = useRef(false);
 	const mobileGoogleSignInStarted = useRef(false);
+	const samlCompletionStarted = useRef(false);
 	const workosSignInStarted = useRef(false);
 	const workosSignInPending = useRef(false);
 	const loginFormMounted = useRef(false);
@@ -97,6 +98,17 @@ export function LoginForm() {
 		[next],
 	);
 	const publicEnv = usePublicEnv();
+	const samlCompletion = searchParams?.get("saml") === "1";
+	useEffect(() => {
+		if (
+			!publicEnv.samlAuthAvailable ||
+			!samlCompletion ||
+			samlCompletionStarted.current
+		)
+			return;
+		samlCompletionStarted.current = true;
+		void signIn("saml", { callbackUrl: getNextPath() ?? "/dashboard" });
+	}, [getNextPath, publicEnv.samlAuthAvailable, samlCompletion]);
 	const handleGoogleOneTapCredential = useCallback(
 		(credential: string) => {
 			void signInWithGoogleOneTap({
@@ -149,7 +161,7 @@ export function LoginForm() {
 			if (error === "OAuthAccountNotLinked") {
 				setOauthError(true);
 				return toast.error(
-					"This email already has a Cap account. Sign in using your original sign-in method.",
+					"This email already has a Fresh Cap account. Sign in using your original sign-in method.",
 				);
 			} else if (error === "SsoMissingProfileAttributes") {
 				setShowOrgInput(true);
@@ -158,7 +170,7 @@ export function LoginForm() {
 				return;
 			} else if (error === "DisposableEmail") {
 				return toast.error(
-					"Temporary email addresses can't be used with Cap. Please use your work or personal email.",
+					"Temporary email addresses can't be used with Fresh Cap. Please use your work or personal email.",
 				);
 			} else if (error === "SsoSessionExpired") {
 				setShowOrgInput(true);
@@ -308,6 +320,12 @@ export function LoginForm() {
 		}
 	}, [getNextPath]);
 
+	const handleSamlSignIn = () => {
+		cancelGoogleOneTap();
+		const params = new URLSearchParams({ next: getNextPath() ?? "/dashboard" });
+		window.location.assign(`/api/auth/saml/start?${params}`);
+	};
+
 	const handleOidcSignIn = useCallback(() => {
 		cancelGoogleOneTap();
 		const nextPath = getNextPath();
@@ -449,7 +467,7 @@ export function LoginForm() {
 					layout="position"
 					className="text-2xl font-semibold text-gray-12"
 				>
-					Sign in to Cap
+					Sign in to Fresh Cap
 				</motion.h1>
 				<motion.p
 					key="subtitle"
@@ -580,6 +598,7 @@ export function LoginForm() {
 											oauthError={oauthError}
 											handleGoogleSignIn={handleGoogleSignIn}
 											handleOidcSignIn={handleOidcSignIn}
+											handleSamlSignIn={handleSamlSignIn}
 											passkeySupported={passkeySupported}
 											passkeyLoading={passkeyLoading}
 											handlePasskeySignIn={handlePasskeySignIn}
@@ -684,6 +703,7 @@ const NormalLogin = ({
 	oauthError,
 	handleGoogleSignIn,
 	handleOidcSignIn,
+	handleSamlSignIn,
 	passkeySupported,
 	passkeyLoading,
 	handlePasskeySignIn,
@@ -696,6 +716,7 @@ const NormalLogin = ({
 	oauthError: boolean;
 	handleGoogleSignIn: () => void;
 	handleOidcSignIn: () => void;
+	handleSamlSignIn: () => void;
 	passkeySupported: boolean;
 	passkeyLoading: boolean;
 	handlePasskeySignIn: () => void;
@@ -760,6 +781,7 @@ const NormalLogin = ({
 			{(publicEnv.googleAuthAvailable ||
 				publicEnv.workosAuthAvailable ||
 				publicEnv.oidcAuthAvailable ||
+				publicEnv.samlAuthAvailable ||
 				passkeySupported) && (
 				<>
 					<div className="flex gap-4 items-center mt-4 mb-4">
@@ -822,6 +844,19 @@ const NormalLogin = ({
 							>
 								<LucideArrowUpRight size={20} />
 								Login with {publicEnv.oidcName}
+							</MotionButton>
+						)}
+						{publicEnv.samlAuthAvailable && (
+							<MotionButton
+								variant="gray"
+								type="button"
+								className="w-full"
+								layout
+								onClick={handleSamlSignIn}
+								disabled={loading || emailSent}
+							>
+								<LucideArrowUpRight size={20} />
+								Login with SAML SSO
 							</MotionButton>
 						)}
 						{publicEnv.workosAuthAvailable && (

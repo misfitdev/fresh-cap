@@ -11,15 +11,15 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "MP4 to GIF converter | Cap",
+	title: "MP4 to GIF converter | Fresh Cap",
 	description:
 		"Convert MP4 to GIF with Cap. Cap is an open source screen recorder with instant share links, and its recordings can also be exported as GIFs.",
 	openGraph: {
-		title: "MP4 to GIF converter | Cap",
+		title: "MP4 to GIF converter | Fresh Cap",
 		description:
 			"Convert MP4 to GIF with Cap. Cap is an open source screen recorder with instant share links, and its recordings can also be exported as GIFs.",
 		url: "https://cap.so/tools/convert/mp4-to-gif",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "MP4 to GIF converter | Cap",
+		title: "MP4 to GIF converter | Fresh Cap",
 		description:
 			"Convert MP4 to GIF with Cap. Cap is an open source screen recorder with instant share links, and its recordings can also be exported as GIFs.",
 		images: [ogImage],

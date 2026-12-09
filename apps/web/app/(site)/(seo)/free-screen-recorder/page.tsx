@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 		description:
 			"Cap offers a top-rated, free screen recorder with high-quality video capture, making it perfect for creating tutorials, educational content, and professional demos without any hidden fees.",
 		url: "https://cap.so/free-screen-recorder",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

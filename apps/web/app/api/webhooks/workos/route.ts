@@ -94,6 +94,8 @@ const ApiLive = HttpApiBuilder.api(Api).pipe(
 					const secret = serverEnv().WORKOS_WEBHOOK_SECRET;
 					if (!secret) return textResponse("Not configured", 503);
 					const request = yield* HttpServerRequest.HttpServerRequest;
+					if (process.env.NEXT_PUBLIC_IS_CAP !== "true")
+						return textResponse("Not found", 404);
 					const payload = yield* request.text.pipe(
 						HttpServerRequest.withMaxBodySize(Option.some(MAX_BODY_BYTES)),
 						Effect.catchAll(() => Effect.succeed("")),

@@ -17,3 +17,43 @@ export const DEVELOPER_UPLOAD_TOKEN_REQUESTS_PER_MINUTE = 1200;
 // short transcript takes about 5 seconds, so one check usually finds it done.
 export const DEVELOPER_VIDEO_STATUS_POLL_SECONDS = 3;
 export const DEVELOPER_TRANSCRIPT_POLL_SECONDS = 5;
+
+function configuredLimit(value: string | undefined, defaultLimit: number) {
+	const limit = Number(value);
+	return Number.isSafeInteger(limit) && limit > 0 ? limit : defaultLimit;
+}
+
+export function developerRateLimitPolicy() {
+	const {
+		DEVELOPER_RATE_LIMITS_ENABLED,
+		DEVELOPER_RATE_LIMIT_KEY,
+		DEVELOPER_RATE_LIMIT_OWNER,
+		DEVELOPER_RATE_LIMIT_UPLOAD_TOKEN,
+		DEVELOPER_RATE_LIMIT_AUTH_FAILURE,
+	} = process.env;
+	return {
+		enabled: DEVELOPER_RATE_LIMITS_ENABLED !== "false",
+		key: configuredLimit(
+			DEVELOPER_RATE_LIMIT_KEY,
+			DEVELOPER_KEY_REQUESTS_PER_MINUTE,
+		),
+		owner: configuredLimit(
+			DEVELOPER_RATE_LIMIT_OWNER,
+			DEVELOPER_OWNER_REQUESTS_PER_MINUTE,
+		),
+		uploadToken: configuredLimit(
+			DEVELOPER_RATE_LIMIT_UPLOAD_TOKEN,
+			DEVELOPER_UPLOAD_TOKEN_REQUESTS_PER_MINUTE,
+		),
+		authFailure: configuredLimit(
+			DEVELOPER_RATE_LIMIT_AUTH_FAILURE,
+			DEVELOPER_AUTH_FAILURES_PER_MINUTE,
+		),
+		useSharedRules: !(
+			DEVELOPER_RATE_LIMIT_KEY ||
+			DEVELOPER_RATE_LIMIT_OWNER ||
+			DEVELOPER_RATE_LIMIT_UPLOAD_TOKEN ||
+			DEVELOPER_RATE_LIMIT_AUTH_FAILURE
+		),
+	};
+}

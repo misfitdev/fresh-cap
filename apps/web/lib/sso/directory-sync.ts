@@ -1,4 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { db } from "@cap/database";
+import {
+	isBlockedAccountEmail,
+	isEmailAllowedForSignup,
+	normalizeSignInEmail,
+} from "@cap/database/auth/domain-utils";
 import {
 	getSsoEmailDomain,
 	getWorkOS,
@@ -20,9 +26,22 @@ import {
 	userPasskeys,
 	users,
 } from "@cap/database/schema";
+import { serverEnv } from "@cap/env";
 import { hasSsoAccess } from "@cap/utils";
 import { Organisation, User } from "@cap/web-domain";
-import { and, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	count,
+	eq,
+	gte,
+	inArray,
+	isNull,
+	lt,
+	ne,
+	or,
+	sql,
+} from "drizzle-orm";
 import { deleteOrganizationMembership } from "@/lib/organization-member-removal";
 import { hasScimSubscription } from "@/lib/sso/scim-billing";
 
@@ -130,7 +149,7 @@ export async function requestDirectorySync(
 async function lockOrganization(
 	tx: Transaction,
 	organizationId: Organisation.OrganisationId,
-	workosOrganizationId: string,
+	workosOrganizationId: string | null,
 ) {
 	const [organization] = await tx
 		.select({
@@ -144,7 +163,8 @@ async function lockOrganization(
 	if (
 		!organization ||
 		organization.tombstoneAt ||
-		organization.workosOrganizationId !== workosOrganizationId
+		(workosOrganizationId !== null &&
+			organization.workosOrganizationId !== workosOrganizationId)
 	) {
 		throw new Error("The organization changed during directory sync.");
 	}
@@ -163,93 +183,119 @@ async function provisionDirectoryUser(
 			organizationId,
 			workosOrganizationId,
 		);
-		let user = link
-			? (
-					await tx
-						.select()
-						.from(users)
-						.where(eq(users.id, link.userId))
-						.for("update")
-				)[0]
-			: undefined;
-		if (!user) {
-			[user] = await tx
-				.select()
-				.from(users)
-				.where(eq(users.email, remote.email))
-				.for("update");
+		return provisionDirectoryMember(
+			tx,
+			organizationId,
+			organization.ownerId,
+			remote,
+			link,
+		);
+	});
+}
+
+async function provisionDirectoryMember(
+	tx: Transaction,
+	organizationId: Organisation.OrganisationId,
+	ownerId: User.UserId,
+	remote: RemoteDirectoryUser & { email: string },
+	link: DirectoryLink | undefined,
+) {
+	let user = link
+		? (
+				await tx
+					.select()
+					.from(users)
+					.where(eq(users.id, link.userId))
+					.for("update")
+			)[0]
+		: undefined;
+	if (!user) {
+		[user] = await tx
+			.select()
+			.from(users)
+			.where(eq(users.email, remote.email))
+			.for("update");
+	}
+	if (
+		user &&
+		remote.directoryId === NATIVE_DIRECTORY_ID &&
+		user.email.toLowerCase() !== remote.email
+	) {
+		throw new NativeDirectoryError(
+			409,
+			"Directory user does not match the stored account email.",
+		);
+	}
+	if (user) {
+		const update: Partial<typeof users.$inferInsert> = {};
+		if (!user.name) update.name = displayName(remote.firstName, remote.email);
+		if (!user.activeOrganizationId)
+			update.activeOrganizationId = organizationId;
+		if (!user.defaultOrgId) update.defaultOrgId = organizationId;
+		if (Object.keys(update).length > 0) {
+			await tx.update(users).set(update).where(eq(users.id, user.id));
 		}
-		if (user) {
-			const update: Partial<typeof users.$inferInsert> = {};
-			if (!user.name) update.name = displayName(remote.firstName, remote.email);
-			if (!user.activeOrganizationId)
-				update.activeOrganizationId = organizationId;
-			if (!user.defaultOrgId) update.defaultOrgId = organizationId;
-			if (Object.keys(update).length > 0) {
-				await tx.update(users).set(update).where(eq(users.id, user.id));
-			}
-		} else {
-			await tx
-				.insert(users)
-				.values({
-					id: User.UserId.make(nanoId()),
-					email: remote.email,
-					name: displayName(remote.firstName, remote.email),
-					lastName: remote.lastName?.trim().slice(0, 255) || null,
-					marketingOrigin: "teammate",
-					activeOrganizationId: organizationId,
-					defaultOrgId: organizationId,
-				})
-				.onDuplicateKeyUpdate({ set: { email: remote.email } });
-			[user] = await tx
-				.select()
-				.from(users)
-				.where(eq(users.email, remote.email))
-				.for("update");
-			if (!user) throw new Error("The directory user could not be created.");
-		}
-		const userId = user.id;
+	} else {
 		await tx
-			.insert(directoryUsers)
+			.insert(users)
 			.values({
-				id: remote.id,
-				organizationId,
+				id: User.UserId.make(nanoId()),
+				email: remote.email,
+				name: displayName(remote.firstName, remote.email),
+				lastName: remote.lastName?.trim().slice(0, 255) || null,
+				marketingOrigin: "teammate",
+				activeOrganizationId: organizationId,
+				defaultOrgId: organizationId,
+			})
+			.onDuplicateKeyUpdate({ set: { email: remote.email } });
+		[user] = await tx
+			.select()
+			.from(users)
+			.where(eq(users.email, remote.email))
+			.for("update");
+		if (!user) throw new Error("The directory user could not be created.");
+	}
+	const userId = user.id;
+	await tx
+		.insert(directoryUsers)
+		.values({
+			id: remote.id,
+			organizationId,
+			directoryId: remote.directoryId,
+			userId,
+			email: remote.email,
+			active: true,
+		})
+		.onDuplicateKeyUpdate({
+			set: {
 				directoryId: remote.directoryId,
 				userId,
 				email: remote.email,
 				active: true,
-			})
-			.onDuplicateKeyUpdate({
-				set: {
-					directoryId: remote.directoryId,
-					userId,
-					email: remote.email,
-					active: true,
-				},
-			});
-		const [member] = await tx
-			.select({ id: organizationMembers.id })
-			.from(organizationMembers)
-			.where(
-				and(
-					eq(organizationMembers.organizationId, organizationId),
-					eq(organizationMembers.userId, userId),
-				),
-			)
-			.limit(1)
-			.for("update");
-		if (!member) {
-			await tx.insert(organizationMembers).values({
-				id: nanoId(),
-				userId,
-				organizationId,
-				role: organization.ownerId === userId ? "owner" : "member",
-				hasProSeat: false,
-			});
-		}
-		await enqueueLoopsSync(tx, userId, !member);
-		return userId;
-	});
+			},
+		});
+	const [member] = await tx
+		.select({ id: organizationMembers.id })
+		.from(organizationMembers)
+		.where(
+			and(
+				eq(organizationMembers.organizationId, organizationId),
+				eq(organizationMembers.userId, userId),
+			),
+		)
+		.limit(1)
+		.for("update");
+	if (!member) {
+		await tx.insert(organizationMembers).values({
+			id: nanoId(),
+			userId,
+			organizationId,
+			role: ownerId === userId ? "owner" : "member",
+			hasProSeat: false,
+		});
+	}
+	await enqueueLoopsSync(tx, userId, !member);
+	return userId;
 }
 
 async function revokeUserCredentials(tx: Transaction, userId: User.UserId) {
@@ -289,76 +335,96 @@ async function deprovisionDirectoryUser(
 			organizationId,
 			workosOrganizationId,
 		);
-		const [link] = await tx
-			.select()
-			.from(directoryUsers)
-			.where(
-				and(
-					eq(directoryUsers.id, directoryUserId),
-					eq(directoryUsers.organizationId, organizationId),
-				),
-			)
-			.for("update");
-		if (!link?.active) return false;
-		const [user] = await tx
-			.select({ id: users.id, email: users.email })
-			.from(users)
-			.where(eq(users.id, link.userId))
-			.for("update");
-		const [otherLink] = await tx
-			.select({ id: directoryUsers.id })
-			.from(directoryUsers)
-			.where(
-				and(
-					eq(directoryUsers.organizationId, organizationId),
-					eq(directoryUsers.userId, link.userId),
-					eq(directoryUsers.active, true),
-					ne(directoryUsers.id, link.id),
-					inArray(directoryUsers.directoryId, [...activeDirectoryIds]),
-				),
-			)
-			.limit(1)
-			.for("update");
-		const [member] = await tx
-			.select({
-				id: organizationMembers.id,
-				userId: organizationMembers.userId,
-				role: organizationMembers.role,
-				hasProSeat: organizationMembers.hasProSeat,
-			})
-			.from(organizationMembers)
-			.where(
-				and(
-					eq(organizationMembers.organizationId, organizationId),
-					eq(organizationMembers.userId, link.userId),
-				),
-			)
-			.limit(1)
-			.for("update");
-		await tx
-			.update(directoryUsers)
-			.set({ active: false })
-			.where(eq(directoryUsers.id, link.id));
-		if (
-			otherLink ||
-			!user ||
-			organization.ownerId === link.userId ||
-			member?.role === "owner"
-		) {
-			return true;
-		}
-		if (member) {
-			await deleteOrganizationMembership(tx, organizationId, {
-				...member,
-				email: user.email,
-			});
-			const domain = getSsoEmailDomain(user.email);
-			if (domain && verifiedDomains.has(domain)) {
-				await revokeUserCredentials(tx, user.id);
-			}
-		}
-		return true;
+		return deprovisionDirectoryMember(
+			tx,
+			organizationId,
+			organization.ownerId,
+			directoryUserId,
+			activeDirectoryIds,
+			(email) => {
+				const domain = getSsoEmailDomain(email);
+				return Boolean(domain && verifiedDomains.has(domain));
+			},
+		);
 	});
+}
+
+async function deprovisionDirectoryMember(
+	tx: Transaction,
+	organizationId: Organisation.OrganisationId,
+	ownerId: User.UserId,
+	directoryUserId: string,
+	activeDirectoryIds: readonly string[],
+	shouldRevokeCredentials: (email: string) => boolean,
+) {
+	const [link] = await tx
+		.select()
+		.from(directoryUsers)
+		.where(
+			and(
+				eq(directoryUsers.id, directoryUserId),
+				eq(directoryUsers.organizationId, organizationId),
+			),
+		)
+		.for("update");
+	if (!link?.active) return false;
+	const [user] = await tx
+		.select({ id: users.id, email: users.email })
+		.from(users)
+		.where(eq(users.id, link.userId))
+		.for("update");
+	const [otherLink] = await tx
+		.select({ id: directoryUsers.id })
+		.from(directoryUsers)
+		.where(
+			and(
+				eq(directoryUsers.organizationId, organizationId),
+				eq(directoryUsers.userId, link.userId),
+				eq(directoryUsers.active, true),
+				ne(directoryUsers.id, link.id),
+				inArray(directoryUsers.directoryId, [...activeDirectoryIds]),
+			),
+		)
+		.limit(1)
+		.for("update");
+	const [member] = await tx
+		.select({
+			id: organizationMembers.id,
+			userId: organizationMembers.userId,
+			role: organizationMembers.role,
+			hasProSeat: organizationMembers.hasProSeat,
+		})
+		.from(organizationMembers)
+		.where(
+			and(
+				eq(organizationMembers.organizationId, organizationId),
+				eq(organizationMembers.userId, link.userId),
+			),
+		)
+		.limit(1)
+		.for("update");
+	await tx
+		.update(directoryUsers)
+		.set({ active: false })
+		.where(eq(directoryUsers.id, link.id));
+	if (
+		otherLink ||
+		!user ||
+		ownerId === link.userId ||
+		member?.role === "owner"
+	) {
+		return true;
+	}
+	if (member) {
+		await deleteOrganizationMembership(tx, organizationId, {
+			...member,
+			email: user.email,
+		});
+		if (shouldRevokeCredentials(user.email)) {
+			await revokeUserCredentials(tx, user.id);
+		}
+	}
+	return true;
 }
 
 async function reconcileDirectory(
@@ -673,4 +739,248 @@ export async function runDueDirectorySyncs(deadline: number) {
 		}
 	}
 	return { processed, failed };
+}
+
+const NATIVE_DIRECTORY_ID = "fresh-cap-scim";
+
+export function nativeDirectoryConfiguration() {
+	const { SCIM_BEARER_TOKEN, SCIM_ORGANIZATION_ID, SCIM_EMAIL_DOMAINS } =
+		serverEnv();
+	if (
+		!SCIM_BEARER_TOKEN ||
+		SCIM_BEARER_TOKEN.length < 32 ||
+		!SCIM_ORGANIZATION_ID ||
+		!SCIM_EMAIL_DOMAINS?.trim()
+	) {
+		return null;
+	}
+	return {
+		token: SCIM_BEARER_TOKEN,
+		organizationId: Organisation.OrganisationId.make(SCIM_ORGANIZATION_ID),
+		domains: SCIM_EMAIL_DOMAINS,
+	};
+}
+
+export class NativeDirectoryError extends Error {
+	constructor(
+		readonly status: 400 | 404 | 409,
+		message: string,
+	) {
+		super(message);
+	}
+}
+
+type NativeDirectoryConfiguration = NonNullable<
+	ReturnType<typeof nativeDirectoryConfiguration>
+>;
+type NativeDirectoryUpdate = {
+	firstName?: string;
+	lastName?: string;
+	active?: boolean;
+};
+
+const nativeDirectoryUser = {
+	id: directoryUsers.id,
+	email: directoryUsers.email,
+	active: directoryUsers.active,
+	firstName: users.name,
+	lastName: users.lastName,
+	createdAt: directoryUsers.createdAt,
+	updatedAt: directoryUsers.updatedAt,
+};
+
+export type NativeDirectoryUser = Pick<
+	DirectoryLink,
+	"id" | "email" | "active" | "createdAt" | "updatedAt"
+> & {
+	firstName: string | null;
+	lastName: string | null;
+};
+
+function nativeDirectoryScope(organizationId: Organisation.OrganisationId) {
+	return and(
+		eq(directoryUsers.organizationId, organizationId),
+		eq(directoryUsers.directoryId, NATIVE_DIRECTORY_ID),
+	);
+}
+
+export async function listNativeDirectoryUsers(
+	organizationId: Organisation.OrganisationId,
+	input: { start: number; count: number; email: string | null },
+) {
+	const scope = and(
+		nativeDirectoryScope(organizationId),
+		input.email ? eq(directoryUsers.email, input.email) : undefined,
+		isNull(organizations.tombstoneAt),
+	);
+	const [[total], results] = await Promise.all([
+		db()
+			.select({ total: count() })
+			.from(directoryUsers)
+			.innerJoin(
+				organizations,
+				eq(organizations.id, directoryUsers.organizationId),
+			)
+			.where(scope),
+		input.count === 0
+			? []
+			: db()
+					.select(nativeDirectoryUser)
+					.from(directoryUsers)
+					.innerJoin(
+						organizations,
+						eq(organizations.id, directoryUsers.organizationId),
+					)
+					.innerJoin(users, eq(users.id, directoryUsers.userId))
+					.where(scope)
+					.orderBy(asc(directoryUsers.id))
+					.offset(input.start - 1)
+					.limit(input.count),
+	]);
+	return { total: total?.total ?? 0, results };
+}
+
+export async function getNativeDirectoryUser(
+	organizationId: Organisation.OrganisationId,
+	id: string,
+) {
+	const [user] = await db()
+		.select(nativeDirectoryUser)
+		.from(directoryUsers)
+		.innerJoin(
+			organizations,
+			eq(organizations.id, directoryUsers.organizationId),
+		)
+		.innerJoin(users, eq(users.id, directoryUsers.userId))
+		.where(
+			and(
+				nativeDirectoryScope(organizationId),
+				isNull(organizations.tombstoneAt),
+				eq(directoryUsers.id, id),
+			),
+		)
+		.limit(1);
+	if (!user) throw new NativeDirectoryError(404, "Directory user not found.");
+	return user;
+}
+
+export async function createNativeDirectoryUser(
+	{ organizationId, domains }: NativeDirectoryConfiguration,
+	input: NativeDirectoryUpdate & { email: string },
+) {
+	const email = normalizeSignInEmail(input.email);
+	if (
+		!email ||
+		email.length > 255 ||
+		input.email.includes(",") ||
+		isBlockedAccountEmail(email) ||
+		!isEmailAllowedForSignup(email, domains) ||
+		!isEmailAllowedForSignup(email, serverEnv().CAP_ALLOWED_SIGNUP_DOMAINS)
+	) {
+		throw new NativeDirectoryError(
+			400,
+			"Email address is outside the configured directory domains.",
+		);
+	}
+	if (input.active === false)
+		throw new NativeDirectoryError(
+			400,
+			"Create users as active, then deactivate them when needed.",
+		);
+	const id = randomUUID();
+	await db().transaction(async (tx) => {
+		const organization = await lockOrganization(tx, organizationId, null);
+		const [existing] = await tx
+			.select({ id: directoryUsers.id })
+			.from(directoryUsers)
+			.where(
+				and(
+					nativeDirectoryScope(organizationId),
+					eq(directoryUsers.email, email),
+				),
+			)
+			.limit(1);
+		if (existing)
+			throw new NativeDirectoryError(409, "Directory user already exists.");
+		await provisionDirectoryMember(
+			tx,
+			organizationId,
+			organization.ownerId,
+			{
+				id,
+				directoryId: NATIVE_DIRECTORY_ID,
+				email,
+				firstName: input.firstName ?? null,
+				lastName: input.lastName ?? null,
+				active: true,
+			},
+			undefined,
+		);
+	});
+	return getNativeDirectoryUser(organizationId, id);
+}
+
+export async function updateNativeDirectoryUser(
+	{ organizationId, domains }: NativeDirectoryConfiguration,
+	id: string,
+	input: NativeDirectoryUpdate,
+) {
+	await db().transaction(async (tx) => {
+		const organization = await lockOrganization(tx, organizationId, null);
+		const [link] = await tx
+			.select()
+			.from(directoryUsers)
+			.where(
+				and(nativeDirectoryScope(organizationId), eq(directoryUsers.id, id)),
+			)
+			.limit(1)
+			.for("update");
+		if (!link) throw new NativeDirectoryError(404, "Directory user not found.");
+		if (input.active === false && link.active) {
+			if (link.userId === organization.ownerId)
+				throw new NativeDirectoryError(
+					409,
+					"The workspace owner cannot be deprovisioned.",
+				);
+			await deprovisionDirectoryMember(
+				tx,
+				organizationId,
+				organization.ownerId,
+				id,
+				[NATIVE_DIRECTORY_ID],
+				(email) => isEmailAllowedForSignup(email, domains),
+			);
+		} else if (input.active && !link.active) {
+			if (
+				isBlockedAccountEmail(link.email) ||
+				!isEmailAllowedForSignup(link.email, domains)
+			) {
+				throw new NativeDirectoryError(
+					400,
+					"Email address is outside the configured directory domains.",
+				);
+			}
+			await provisionDirectoryMember(
+				tx,
+				organizationId,
+				organization.ownerId,
+				{
+					id,
+					directoryId: NATIVE_DIRECTORY_ID,
+					email: link.email,
+					firstName: input.firstName ?? null,
+					lastName: input.lastName ?? null,
+					active: true,
+				},
+				link,
+			);
+		}
+		if (input.firstName !== undefined || input.lastName !== undefined) {
+			await tx
+				.update(users)
+				.set({ name: input.firstName, lastName: input.lastName })
+				.where(eq(users.id, link.userId));
+		}
+	});
+	return getNativeDirectoryUser(organizationId, id);
 }

@@ -32,9 +32,15 @@ import {
 } from "./domain-utils.ts";
 import { DrizzleAdapter } from "./drizzle-adapter.ts";
 import { signInTimestamp } from "./fresh-sign-in.ts";
-import { GoogleOneTapProvider } from "./google-one-tap.ts";
+import { GoogleOneTapProvider, readCookie } from "./google-one-tap.ts";
 import { verifyPasskeySignIn } from "./passkeys.ts";
 import { recordProvenEmail } from "./proven-email.ts";
+import {
+	consumeSamlLoginGrant,
+	SAML_GRANT_COOKIE,
+	SAML_PROVIDER_ID,
+	samlWorkspaceId,
+} from "./saml-login.ts";
 import {
 	provisionSsoMembership,
 	type SsoAuthContext,
@@ -279,7 +285,9 @@ export const authOptions = (
 				...(serverEnv().GOOGLE_CLIENT_ID && serverEnv().GOOGLE_CLIENT_SECRET
 					? [GoogleOneTapProvider()]
 					: []),
-				...(serverEnv().WORKOS_CLIENT_ID && serverEnv().WORKOS_API_KEY
+				...(buildEnv.NEXT_PUBLIC_IS_CAP === "true" &&
+				serverEnv().WORKOS_CLIENT_ID &&
+				serverEnv().WORKOS_API_KEY
 					? [
 							WorkOSProvider({
 								clientId: serverEnv().WORKOS_CLIENT_ID as string,
@@ -298,6 +306,20 @@ export const authOptions = (
 										email: profile.email?.trim().toLowerCase(),
 										image: null,
 									};
+								},
+							}),
+						]
+					: []),
+				...(samlWorkspaceId()
+					? [
+							CredentialsProvider({
+								id: SAML_PROVIDER_ID,
+								name: "SAML SSO",
+								credentials: {},
+								authorize(_credentials, req) {
+									return consumeSamlLoginGrant(
+										readCookie(req.headers?.cookie, SAML_GRANT_COOKIE),
+									);
 								},
 							}),
 						]

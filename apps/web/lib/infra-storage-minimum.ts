@@ -7,6 +7,7 @@ import {
 } from "@cap/database/schema";
 import type { DeveloperVideoProcessingState } from "@cap/database/types";
 import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { developerCreditBillingEnabled } from "@/lib/developer-credit-billing-policy";
 import {
 	firstMonthStorageMicroCredits,
 	firstMonthStoragePaidUntil,
@@ -55,7 +56,8 @@ export type FirstMonthCharge =
 				| "not_ready"
 				| "not_deleted"
 				| "not_dispatched"
-				| "test";
+				| "test"
+				| "unmetered";
 	  };
 
 export type FirstMonthOptions = {
@@ -303,6 +305,7 @@ export async function chargeDeveloperVideoFirstMonth(
 	videoId: string,
 	options: FirstMonthOptions = {},
 ): Promise<FirstMonthCharge> {
+	if (!developerCreditBillingEnabled()) return skipped("unmetered");
 	const executor = options.executor ?? db();
 	const [found] = await executor
 		.select({ appId: developerVideos.appId })
@@ -350,6 +353,7 @@ export async function settleFirstMonthsForDeletedApp(
 	appId: string,
 	deletedAt: Date,
 ) {
+	if (!developerCreditBillingEnabled()) return;
 	try {
 		const videos = await db()
 			.select({ id: developerVideos.id })

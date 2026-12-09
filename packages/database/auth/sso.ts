@@ -33,7 +33,11 @@ export type SsoAuthContext = {
 
 export function getWorkOS() {
 	const { WORKOS_API_KEY, WORKOS_CLIENT_ID } = serverEnv();
-	if (!WORKOS_API_KEY || !WORKOS_CLIENT_ID) {
+	if (
+		process.env.NEXT_PUBLIC_IS_CAP !== "true" ||
+		!WORKOS_API_KEY ||
+		!WORKOS_CLIENT_ID
+	) {
 		throw new Error("SAML SSO is not configured. Please contact Cap support.");
 	}
 	return new WorkOS(WORKOS_API_KEY, {

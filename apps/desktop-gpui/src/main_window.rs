@@ -5624,7 +5624,8 @@ impl MainWindow {
                     },
                 )))
                 .when(
-                    self.session.read(cx).editor_recording_target().is_none(),
+                    self.session.read(cx).editor_recording_target().is_none()
+                        && !crate::auth::is_server_url_custom(),
                     |this| this.child(self.render_plan_badge()),
                 )
                 // Keep drag handlers off the header root: starting native dragging
@@ -5669,7 +5670,6 @@ impl MainWindow {
                             },
                         ))),
                 );
-
         #[cfg(target_os = "windows")]
         let actions = actions.h_full();
         #[cfg(target_os = "linux")]
@@ -9228,27 +9228,20 @@ impl MainWindow {
         }
     }
 
-    /// This goes through `img()`, not `svg()`. The two take different paths in
-    /// gpui: `svg()` keeps only the alpha and tints it with one colour, which
-    /// would flatten the badge, the three blue rings and the wordmark into a
-    /// single silhouette, whereas `img()` rasterises through resvg and keeps
-    /// the colour. `img()` also renders at `SMOOTH_SVG_SCALE_FACTOR` (2x), so
-    /// the 103px-wide source becomes a 206px raster -- more than the 168 device
-    /// pixels an 84px lockup needs on a 2x display. Keep the SVG's declared
-    /// size at 1x: the sprite sampler has no mipmaps, so a 4x source shrinks
-    /// about 5x on screen and its edges alias.
-    ///
-    /// The app ships two files rather than recolouring one, so this picks the
-    /// same way it does.
     fn render_logo(&self) -> impl IntoElement {
-        img(if self.theme.is_dark() {
-            "icons/logo-full-dark.svg"
-        } else {
-            "icons/logo-full.svg"
-        })
-        .w(px(84.))
-        .h(px(84. * 40. / 103.))
-        .flex_shrink_0()
+        div()
+            .flex()
+            .items_center()
+            .flex_shrink_0()
+            .gap(px(5.))
+            .child(img("icons/logo-mark.svg").w(px(32.)).h(px(32.)))
+            .child(
+                div()
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(self.theme.gray_12)
+                    .child("Fresh Cap"),
+            )
     }
 
     #[cfg(debug_assertions)]

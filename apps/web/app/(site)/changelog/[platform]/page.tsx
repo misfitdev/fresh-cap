@@ -31,7 +31,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
 	if (!platform) return {};
 
 	return buildMarketingMetadata({
-		title: `${PLATFORM_TITLES[platform]} Changelog — Cap`,
+		title: `${PLATFORM_TITLES[platform]} Changelog — Fresh Cap`,
 		description: `New features, improvements, and fixes in Cap for ${PLATFORM_TITLES[platform].toLowerCase()}.`,
 		path: `/changelog/${platform}`,
 		ogTitle: `Cap ${PLATFORM_TITLES[platform]} Changelog`,

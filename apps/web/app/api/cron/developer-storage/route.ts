@@ -8,6 +8,7 @@ import {
 } from "@cap/database/schema";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { after, NextResponse } from "next/server";
+import { developerCreditBillingEnabled } from "@/lib/developer-credit-billing-policy";
 import type { StorageUsage } from "@/lib/developer-pricing";
 import { runDueAutoTopUps } from "@/lib/infra-auto-top-up";
 import { sendInfraOutOfCreditEmail } from "@/lib/infra-billing-emails";
@@ -385,6 +386,8 @@ export async function GET(request: Request) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
 
+	if (!developerCreditBillingEnabled())
+		return NextResponse.json({ success: true, skipped: "billing disabled" });
 	const startedAt = Date.now();
 	const now = new Date(startedAt);
 	const today = utcDateKey(now);
