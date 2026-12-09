@@ -15,7 +15,7 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "Google Chrome Screen Recorder: Record & Share Free | Cap",
+	title: "Google Chrome Screen Recorder: Record & Share Free | Fresh Cap",
 	description:
 		"Cap is a free, open source screen recorder for Google Chrome. Add the extension from the Chrome Web Store and record a tab, a window, the full screen, or your camera.",
 	keywords: [
@@ -30,11 +30,11 @@ export const metadata: Metadata = {
 		canonical: "https://cap.so/google-chrome-screen-recorder",
 	},
 	openGraph: {
-		title: "Google Chrome Screen Recorder: Record & Share Free | Cap",
+		title: "Google Chrome Screen Recorder: Record & Share Free | Fresh Cap",
 		description:
 			"Record a browser tab, a window, the full screen, or your camera from Google Chrome with Cap, the open source screen recorder.",
 		url: "https://cap.so/google-chrome-screen-recorder",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -48,7 +48,7 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "Google Chrome Screen Recorder | Cap",
+		title: "Google Chrome Screen Recorder | Fresh Cap",
 		description:
 			"Record a browser tab, a window, the full screen, or your camera from Google Chrome with Cap, the open source screen recorder.",
 		images: [ogImage],

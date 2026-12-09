@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 		description:
 			"Cap lets you self-host screen recordings on your own S3-compatible storage. Connect AWS S3, Cloudflare R2, or MinIO — recordings go directly to your infrastructure. Open source and free.",
 		url: "https://cap.so/self-hosted-screen-recording",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

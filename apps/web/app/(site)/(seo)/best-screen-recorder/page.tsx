@@ -12,7 +12,8 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "Best Screen Recorder in 2026 — Free, No Watermark, 4K Quality | Cap",
+	title:
+		"Best Screen Recorder in 2026 — Free, No Watermark, 4K Quality | Fresh Cap",
 	description:
 		"Cap is the best screen recorder for Mac and Windows. Record in 4K with audio and webcam overlay, then share instantly. 100% free with no watermarks, no time limits in Studio Mode.",
 	alternates: {
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
 		description:
 			"Cap is the best screen recorder for Mac and Windows. Record in 4K with audio and webcam overlay, then share instantly. Free, open-source, no watermarks.",
 		url: "https://cap.so/best-screen-recorder",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

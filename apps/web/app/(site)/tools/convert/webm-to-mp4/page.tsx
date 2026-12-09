@@ -11,7 +11,7 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "WebM to MP4 converter | Cap",
+	title: "WebM to MP4 converter | Fresh Cap",
 	description:
 		"Convert a WebM file to MP4 with Cap. Cap is an open source screen recorder with instant share links, and it exports MP4 video at up to 4K and 60 fps.",
 	keywords: [
@@ -25,11 +25,11 @@ export const metadata: Metadata = {
 		"screen recording webm to mp4",
 	],
 	openGraph: {
-		title: "WebM to MP4 converter | Cap",
+		title: "WebM to MP4 converter | Fresh Cap",
 		description:
 			"Convert a WebM file to MP4 with Cap. Cap is an open source screen recorder with instant share links, and it exports MP4 video at up to 4K and 60 fps.",
 		url: "https://cap.so/tools/convert/webm-to-mp4",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "WebM to MP4 converter | Cap",
+		title: "WebM to MP4 converter | Fresh Cap",
 		description:
 			"Convert a WebM file to MP4 with Cap. Cap is an open source screen recorder with instant share links, and it exports MP4 video at up to 4K and 60 fps.",
 		images: [ogImage],

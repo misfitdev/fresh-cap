@@ -473,10 +473,12 @@ const AdminNavItems = ({ toggleMobileNav }: Props) => {
 						</div>
 					</div>
 					<div className="pt-2 pb-3 w-full shrink-0">
-						<UsageButton
-							toggleMobileNav={() => toggleMobileNav?.()}
-							subscribed={user.isPro}
-						/>
+						{buildEnv.NEXT_PUBLIC_IS_CAP === "true" && (
+							<UsageButton
+								toggleMobileNav={() => toggleMobileNav?.()}
+								subscribed={user.isPro}
+							/>
+						)}
 						{buildEnv.NEXT_PUBLIC_IS_CAP && (
 							<Tooltip
 								disable={!sidebarCollapsed}

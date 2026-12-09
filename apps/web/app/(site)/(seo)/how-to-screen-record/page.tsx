@@ -12,15 +12,17 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "How to Screen Record on Mac, Windows & Chrome (2026 Guide) | Cap",
+	title:
+		"How to Screen Record on Mac, Windows & Chrome (2026 Guide) | Fresh Cap",
 	description:
 		"Learn how to screen record with audio on Mac, Windows, and Chrome. Free step-by-step guide to recording with Cap, the open-source screen recorder.",
 	openGraph: {
-		title: "How to Screen Record on Mac, Windows & Chrome (2026 Guide) | Cap",
+		title:
+			"How to Screen Record on Mac, Windows & Chrome (2026 Guide) | Fresh Cap",
 		description:
 			"Learn how to screen record with audio on any platform. Step-by-step instructions for macOS, Windows, and Chrome with free and paid options.",
 		url: "https://cap.so/how-to-screen-record",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -34,7 +36,8 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "How to Screen Record on Mac, Windows & Chrome (2026 Guide) | Cap",
+		title:
+			"How to Screen Record on Mac, Windows & Chrome (2026 Guide) | Fresh Cap",
 		description:
 			"Learn how to screen record with audio on Mac, Windows, and Chrome. Free step-by-step guide.",
 		images: [ogImage],

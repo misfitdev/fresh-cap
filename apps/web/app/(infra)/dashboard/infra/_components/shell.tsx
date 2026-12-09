@@ -80,11 +80,13 @@ export function Shell({
 	apps,
 	appId,
 	balanceMicroCredits,
+	billingEnabled,
 	children,
 }: {
 	apps: InfraAppSummary[];
 	appId: string;
 	balanceMicroCredits: number;
+	billingEnabled: boolean;
 	children: React.ReactNode;
 }) {
 	const pathname = usePathname();
@@ -97,6 +99,9 @@ export function Shell({
 		if (!mayLeavePage()) event.preventDefault();
 	};
 	const { section } = parseInfraPathname(pathname);
+	const sections = billingEnabled
+		? INFRA_SECTIONS
+		: INFRA_SECTIONS.filter(({ slug }) => slug !== "billing");
 	const current = apps.find((app) => app.id === appId) ?? null;
 	const contentId = useId();
 	const tabs = useRef<HTMLElement>(null);
@@ -158,13 +163,13 @@ export function Shell({
 					<AppSwitcher apps={apps} appId={appId} />
 				</div>
 				<nav aria-label="App" className="mt-4 flex flex-col gap-0.5 px-3">
-					{INFRA_SECTIONS.map((item, index) => {
+					{sections.map((item, index) => {
 						const active = section === item.slug;
 						const Icon = SECTION_ICONS[item.slug];
 						const startsGroup =
 							index > 0 &&
 							ACCOUNT_SECTIONS.has(item.slug) &&
-							!ACCOUNT_SECTIONS.has(INFRA_SECTIONS[index - 1]?.slug ?? "");
+							!ACCOUNT_SECTIONS.has(sections[index - 1]?.slug ?? "");
 						return (
 							<div key={item.slug} className="contents">
 								{startsGroup && (
@@ -203,7 +208,7 @@ export function Shell({
 					})}
 				</nav>
 				<div className="mt-auto flex flex-col gap-3 px-3 pb-3">
-					{current && (
+					{current && billingEnabled && (
 						<div className="relative overflow-hidden rounded-[12px] bg-[#08090B] shadow-[inset_0_0_0_1px_rgba(222,230,246,0.09)]">
 							<div className="relative px-4 pt-3.5">
 								<div className="flex items-center justify-between gap-2">
@@ -302,7 +307,7 @@ export function Shell({
 							"[mask-image:linear-gradient(to_right,#000_calc(100%-44px),transparent)]",
 					)}
 				>
-					{INFRA_SECTIONS.map((item) => {
+					{sections.map((item) => {
 						const active = section === item.slug;
 						return (
 							<Link

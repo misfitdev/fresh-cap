@@ -11,7 +11,7 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "MP4 to MP3 Converter | Extract Audio from Video | Cap",
+	title: "MP4 to MP3 Converter | Extract Audio from Video | Fresh Cap",
 	description:
 		"Extract audio from MP4 videos and save as MP3 files directly in your browser. No uploads required, completely private and secure.",
 	openGraph: {

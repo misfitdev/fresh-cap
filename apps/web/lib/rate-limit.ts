@@ -1,6 +1,6 @@
 import { checkRateLimit } from "@vercel/firewall";
 import { headers as nextHeaders } from "next/headers";
-import { DEVELOPER_AUTH_FAILURES_PER_MINUTE } from "@/lib/developer-rate-limits";
+import { developerRateLimitPolicy } from "@/lib/developer-rate-limits";
 
 const FIREWALL_FORWARDED_HEADER_NAMES = [
 	"host",
@@ -46,11 +46,12 @@ export async function isRateLimited(
 		const headersList = firewallRequestHeaders(
 			opts?.headers ?? (await appRouterHeaders()),
 		);
-		const firewallDecision = await checkFirewallRateLimit(
-			ruleId,
-			headersList,
-			opts?.key,
-		);
+		const developerAuth = ruleId === RATE_LIMIT_IDS.DEVELOPER_AUTH_FAILURE;
+		if (developerAuth && !developerRateLimitPolicy().enabled) return false;
+		const firewallDecision =
+			!developerAuth || developerRateLimitPolicy().useSharedRules
+				? await checkFirewallRateLimit(ruleId, headersList, opts?.key)
+				: undefined;
 		if (firewallDecision !== undefined) return firewallDecision;
 
 		return await isLocallyRateLimited(ruleId, opts?.key, headersList);
@@ -361,10 +362,6 @@ const FALLBACK_RATE_LIMITS: Record<string, FallbackRateLimit> = {
 		limit: 10,
 		windowMs: 60 * MINUTE_MS,
 	},
-	[RATE_LIMIT_IDS.DEVELOPER_AUTH_FAILURE]: {
-		limit: DEVELOPER_AUTH_FAILURES_PER_MINUTE,
-		windowMs: MINUTE_MS,
-	},
 	[RATE_LIMIT_IDS.MEETINGS_TRANSCRIBE]: {
 		limit: 1200,
 		windowMs: 60 * MINUTE_MS,
@@ -384,6 +381,12 @@ const DEFAULT_FALLBACK_RATE_LIMIT: FallbackRateLimit = {
 };
 
 export function getFallbackRateLimit(ruleId: string): FallbackRateLimit {
+	if (ruleId === RATE_LIMIT_IDS.DEVELOPER_AUTH_FAILURE) {
+		return {
+			limit: developerRateLimitPolicy().authFailure,
+			windowMs: MINUTE_MS,
+		};
+	}
 	return FALLBACK_RATE_LIMITS[ruleId] ?? DEFAULT_FALLBACK_RATE_LIMIT;
 }
 

@@ -10,7 +10,6 @@ import {
 	videoUploads,
 } from "@cap/database/schema";
 import type { VideoEditSpec, VideoMetadata } from "@cap/database/types";
-import { serverEnv } from "@cap/env";
 import { Storage } from "@cap/web-backend/src/Storage/index";
 import {
 	type AiGenerationLanguage,
@@ -21,10 +20,6 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { Either, Option, Schema } from "effect";
 import { FatalError } from "workflow";
 import { start } from "workflow/api";
-import {
-	createAssemblyAIClient,
-	getAssemblyAITranscriptionOptions,
-} from "@/lib/assemblyai";
 import {
 	ENHANCED_AUDIO_CONTENT_TYPE,
 	ENHANCED_AUDIO_EXTENSION,
@@ -51,6 +46,10 @@ import { planSegmentsAudioExtraction } from "@/lib/segments-audio";
 import { downloadConcatenatedSegments } from "@/lib/segments-audio-download";
 import { fetchStorageUrl } from "@/lib/storage-fetch";
 import { decodeStorageVideo } from "@/lib/video-storage";
+import {
+	isVideoTranscriptionConfigured,
+	transcribeVideoAudio,
+} from "@/lib/video-transcription-provider";
 import { runWorkflowPromise } from "@/lib/workflow-runtime";
 
 interface TranscribeWorkflowPayload {
@@ -156,7 +155,7 @@ export async function transcribeVideoWorkflow(
 			};
 		}
 
-		const transcription = await transcribeWithAssemblyAI(
+		const transcription = await transcribeAudioArtifacts(
 			audioUrl,
 			videoData.aiGenerationLanguage,
 			videoDurationMs,
@@ -218,7 +217,7 @@ export async function backfillEditTranscriptWorkflow(
 			return { success: false };
 		}
 
-		const editTranscript = await transcribeEditTranscriptWithAssemblyAI(
+		const editTranscript = await transcribeEditableAudio(
 			audioUrl,
 			videoEdit ? videoEdit.editSpec.sourceDuration : (video.duration ?? 0),
 		);
@@ -258,8 +257,8 @@ export async function backfillEditTranscriptWorkflow(
 async function validateVideo(videoId: string): Promise<VideoData> {
 	"use step";
 
-	if (!serverEnv().ASSEMBLY_API_KEY) {
-		throw new FatalError("Missing ASSEMBLY_API_KEY");
+	if (!isVideoTranscriptionConfigured()) {
+		throw new FatalError("Video transcription is not configured");
 	}
 
 	const query = await db()
@@ -333,8 +332,8 @@ async function validateEditTranscriptBackfill(
 ) {
 	"use step";
 
-	if (!serverEnv().ASSEMBLY_API_KEY) {
-		throw new FatalError("Missing ASSEMBLY_API_KEY");
+	if (!isVideoTranscriptionConfigured()) {
+		throw new FatalError("Video transcription is not configured");
 	}
 
 	const [video] = await db()
@@ -770,51 +769,21 @@ async function extractAudioFromSegmentsImpl(
 	}
 }
 
-async function transcribeWithAssemblyAI(
+async function transcribeAudioArtifacts(
 	audioUrl: string,
 	language: AiGenerationLanguage,
 	videoDurationMs: number,
 ): Promise<TranscriptionArtifacts> {
 	"use step";
 
-	const audioResponse = await fetchStorageUrl(audioUrl);
-	if (!audioResponse.ok) {
-		throw new Error(
-			`Audio URL not accessible: ${audioResponse.status} ${audioResponse.statusText}`,
-		);
-	}
-
-	const audioBuffer = Buffer.from(await audioResponse.arrayBuffer());
-	const client = createAssemblyAIClient();
-
-	const transcript = await client.transcripts.transcribe({
-		audio: audioBuffer,
-		...getAssemblyAITranscriptionOptions(language),
-		disfluencies: true,
-	});
-
-	console.log(
-		`[transcribe] AssemblyAI transcript ${transcript.id} finished with status=${transcript.status}, model=${transcript.speech_model_used ?? "unknown"}`,
+	const { transcript, durationMs } = await transcribeVideoAudio(
+		audioUrl,
+		language,
 	);
-
-	if (transcript.status === "error") {
-		const transcriptError = transcript.error ?? "Unknown error";
-		const message = `AssemblyAI transcription failed (id=${transcript.id}, language=${language}): ${transcriptError}`;
-
-		if (transcriptError.toLowerCase().includes("no spoken audio")) {
-			throw new FatalError(message);
-		}
-
-		throw new Error(message);
-	}
-
-	// One paid pass produces both artifacts: the immutable word transcript (in
-	// the original media timeline) and the caption VTT derived from those words.
-	const durationMs =
-		videoDurationMs > 0
-			? videoDurationMs
-			: (transcript.audio_duration ?? 0) * 1000;
-	const editTranscript = createEditTranscript(transcript, durationMs);
+	const editTranscript = createEditTranscript(
+		transcript,
+		videoDurationMs > 0 ? videoDurationMs : durationMs,
+	);
 
 	return {
 		vtt: editTranscriptWordsToCaptionVtt(editTranscript.words),
@@ -822,42 +791,22 @@ async function transcribeWithAssemblyAI(
 	};
 }
 
-async function transcribeEditTranscriptWithAssemblyAI(
+async function transcribeEditableAudio(
 	audioUrl: string,
 	videoDurationSeconds: number,
 ): Promise<string> {
 	"use step";
 
-	const audioResponse = await fetchStorageUrl(audioUrl);
-	if (!audioResponse.ok) {
-		throw new Error(
-			`Audio URL not accessible: ${audioResponse.status} ${audioResponse.statusText}`,
-		);
-	}
-
-	const audioBuffer = Buffer.from(await audioResponse.arrayBuffer());
-	const client = createAssemblyAIClient();
-	const transcript = await client.transcripts.transcribe({
-		audio: audioBuffer,
-		...getAssemblyAITranscriptionOptions("auto"),
-		disfluencies: true,
-	});
-
-	console.log(
-		`[transcribe] AssemblyAI editable transcript ${transcript.id} finished with status=${transcript.status}, model=${transcript.speech_model_used ?? "unknown"}`,
+	const { transcript, durationMs } = await transcribeVideoAudio(
+		audioUrl,
+		"auto",
 	);
-
-	if (transcript.status === "error") {
-		throw new Error(
-			`AssemblyAI editable transcription failed (id=${transcript.id}): ${transcript.error ?? "Unknown error"}`,
-		);
-	}
-
-	const durationMs =
-		videoDurationSeconds > 0
-			? videoDurationSeconds * 1000
-			: (transcript.audio_duration ?? 0) * 1000;
-	return serializeEditTranscript(createEditTranscript(transcript, durationMs));
+	return serializeEditTranscript(
+		createEditTranscript(
+			transcript,
+			videoDurationSeconds > 0 ? videoDurationSeconds * 1000 : durationMs,
+		),
+	);
 }
 
 async function saveTranscription(

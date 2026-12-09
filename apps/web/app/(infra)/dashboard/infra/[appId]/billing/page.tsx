@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { developerCreditBillingEnabled } from "@/lib/developer-credit-billing-policy";
 import {
 	autoTopUpFailureText,
 	getAutoTopUpFailure,
@@ -15,7 +17,7 @@ import { getInfraProCredit, requireInfraApp } from "../../infra-data";
 import { BillingView } from "./billing-view";
 
 export const metadata: Metadata = {
-	title: "Billing | Cap Infra",
+	title: "Billing | Fresh Cap Infra",
 };
 
 const EMPTY_LEDGER: LedgerPage = { rows: [], newer: null, older: null };
@@ -39,6 +41,7 @@ export default async function InfraBillingPage({
 		after?: string | string[];
 	}>;
 }) {
+	if (!developerCreditBillingEnabled()) notFound();
 	const [{ appId }, query] = await Promise.all([params, searchParams]);
 	const { app } = await requireInfraApp(appId);
 	const account = app.creditAccount;

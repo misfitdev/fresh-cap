@@ -6,6 +6,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { handle } from "hono/vercel";
 import { z } from "zod";
+import { developerCreditBillingEnabled } from "@/lib/developer-credit-billing-policy";
 import { ensureDeveloperStripeCustomer } from "@/lib/developer-stripe-customer";
 import { canUseInfra } from "@/lib/infra-access";
 import {
@@ -54,6 +55,8 @@ app.post(
 		}),
 	),
 	async (c) => {
+		if (!developerCreditBillingEnabled())
+			return c.json({ error: "Not found" }, 404);
 		const user = c.get("user");
 		const { appId, amountCents, code, usEin } = c.req.valid("json");
 

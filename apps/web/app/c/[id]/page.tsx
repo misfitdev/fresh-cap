@@ -45,7 +45,7 @@ export async function generateMetadata(
 		`View public videos in ${title} on Cap.`;
 
 	return {
-		title: `${title} | Cap Collection`,
+		title: `${title} | Fresh Cap Collection`,
 		description,
 		robots: "noindex, nofollow",
 	};

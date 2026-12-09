@@ -1,5 +1,6 @@
 "use client";
 
+import { buildEnv } from "@cap/env";
 import { Button, Switch } from "@cap/ui";
 import { faCheck } from "@fortawesome/free-solid-svg-icons/faCheck";
 import { faCopy } from "@fortawesome/free-solid-svg-icons/faCopy";
@@ -55,7 +56,7 @@ export const PublicCollectionField = ({
 							<p className="text-sm font-medium text-gray-12">
 								Public collection link
 							</p>
-							{!isPro && (
+							{buildEnv.NEXT_PUBLIC_IS_CAP === "true" && !isPro && (
 								<span className="rounded-full bg-blue-11 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white">
 									Pro
 								</span>

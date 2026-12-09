@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 		description:
 			"Looking for a powerful employee onboarding platform? Discover how Cap's open-source screen recorder and asynchronous features simplify new-hire training.",
 		url: "https://cap.so/solutions/employee-onboarding-platform",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 		description:
 			"Looking for daily standup software? Discover how Cap helps remote or hybrid teams run async standups efficiently—no more timezone conflicts!",
 		url: "https://cap.so/solutions/daily-standup-software",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

@@ -26,6 +26,7 @@ import {
 } from "@/lib/progressive-processing";
 import { transcribeVideo } from "@/lib/transcribe";
 import { decodeStorageVideo } from "@/lib/video-storage";
+import { isVideoTranscriptionConfigured } from "@/lib/video-transcription-provider";
 import { runWorkflowPromise } from "@/lib/workflow-runtime";
 import {
 	type ProcessedVideoMetadata,
@@ -566,7 +567,7 @@ async function queueProcessedVideoTranscription(
 ): Promise<void> {
 	"use step";
 
-	if (!serverEnv().ASSEMBLY_API_KEY) return;
+	if (!isVideoTranscriptionConfigured()) return;
 	try {
 		const [owner] = await db()
 			.select({

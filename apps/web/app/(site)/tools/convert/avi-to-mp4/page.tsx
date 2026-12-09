@@ -11,7 +11,7 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "AVI to MP4 converter | Cap",
+	title: "AVI to MP4 converter | Fresh Cap",
 	description:
 		"Convert an AVI file to MP4 with Cap. Cap is an open source screen recorder with instant share links, and it exports MP4 video at up to 4K and 60 fps.",
 	keywords: [
@@ -24,11 +24,11 @@ export const metadata: Metadata = {
 		"convert avi video online",
 	],
 	openGraph: {
-		title: "AVI to MP4 converter | Cap",
+		title: "AVI to MP4 converter | Fresh Cap",
 		description:
 			"Convert an AVI file to MP4 with Cap. Cap is an open source screen recorder with instant share links, and it exports MP4 video at up to 4K and 60 fps.",
 		url: "https://cap.so/tools/convert/avi-to-mp4",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "AVI to MP4 converter | Cap",
+		title: "AVI to MP4 converter | Fresh Cap",
 		description:
 			"Convert an AVI file to MP4 with Cap. Cap is an open source screen recorder with instant share links, and it exports MP4 video at up to 4K and 60 fps.",
 		images: [ogImage],

@@ -24,7 +24,7 @@ export async function generateMetadata(
 
 	if (!CONVERSION_CONFIGS[conversionPath]) {
 		return {
-			title: "Conversion Not Supported | Cap",
+			title: "Conversion Not Supported | Fresh Cap",
 			description:
 				"This conversion type is not supported by our free online tools.",
 		};
@@ -40,7 +40,7 @@ export async function generateMetadata(
 	});
 
 	return {
-		title: `${sourceUpper} to ${targetUpper} Converter | Free Online Tool | Cap`,
+		title: `${sourceUpper} to ${targetUpper} Converter | Free Online Tool | Fresh Cap`,
 		description: `${config.description(
 			sourceFormat,
 			targetFormat,

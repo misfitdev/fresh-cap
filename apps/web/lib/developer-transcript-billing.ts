@@ -4,6 +4,7 @@ import {
 	developerTranscripts,
 } from "@cap/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
+import { developerCreditBillingEnabled } from "@/lib/developer-credit-billing-policy";
 import { debitDeveloperUsage } from "@/lib/developer-credits";
 import {
 	transcriptionBilledSeconds,
@@ -65,6 +66,7 @@ export async function transcriptStartRefusal(
 	appId: string,
 	now: Date = new Date(),
 ): Promise<TranscriptStartRefusal | null> {
+	if (!developerCreditBillingEnabled()) return null;
 	const account = await readStandingAccount(appId);
 	const available = account
 		? account.balanceMicroCredits - account.heldMicroCredits
@@ -135,7 +137,8 @@ export async function holdTranscriptCredits(input: {
 	const found = await findTranscriptApp(input.transcriptId);
 	if (!found) return { state: "skipped" };
 	// A test transcript is never charged, so nothing is held for it.
-	if (found.test) return { state: "held", reservedMicroCredits: 0 };
+	if (found.test || !developerCreditBillingEnabled())
+		return { state: "held", reservedMicroCredits: 0 };
 	const { appId } = found;
 	const needed = Math.max(0, Math.ceil(input.microCredits));
 
@@ -210,7 +213,8 @@ export async function reserveTranscriptCredits(input: {
 }): Promise<TranscriptReservation> {
 	const found = await findTranscriptApp(input.transcriptId);
 	if (!found) return { state: "skipped" };
-	if (found.test) return reserveTestTranscript(input);
+	if (found.test || !developerCreditBillingEnabled())
+		return recordTranscriptDuration(input);
 	const { appId } = found;
 	const cost = Math.min(
 		transcriptionMicroCredits(input.durationSeconds),
@@ -268,7 +272,7 @@ export async function reserveTranscriptCredits(input: {
 	return outcome;
 }
 
-async function reserveTestTranscript(input: {
+async function recordTranscriptDuration(input: {
 	transcriptId: string;
 	durationSeconds: number;
 }): Promise<TranscriptReservation> {
@@ -278,7 +282,6 @@ async function reserveTestTranscript(input: {
 		.where(
 			and(
 				eq(developerTranscripts.id, input.transcriptId),
-				eq(developerTranscripts.test, true),
 				eq(developerTranscripts.status, "processing"),
 				isNull(developerTranscripts.deletedAt),
 			),
@@ -313,15 +316,18 @@ export async function settleTranscript(input: {
 }): Promise<TranscriptSettlement> {
 	const found = await findTranscriptApp(input.transcriptId);
 	if (!found) return { state: "skipped", reason: "missing" };
-	const { appId, test } = found;
+	const { appId } = found;
+	const billable = !found.test && developerCreditBillingEnabled();
 
 	const settled = await db().transaction<TranscriptSettlement>(async (tx) => {
-		await tx
-			.select({ id: developerCreditAccounts.id })
-			.from(developerCreditAccounts)
-			.where(eq(developerCreditAccounts.appId, appId))
-			.limit(1)
-			.for("update");
+		if (billable) {
+			await tx
+				.select({ id: developerCreditAccounts.id })
+				.from(developerCreditAccounts)
+				.where(eq(developerCreditAccounts.appId, appId))
+				.limit(1)
+				.for("update");
+		}
 
 		const [transcript] = await tx
 			.select({
@@ -361,7 +367,7 @@ export async function settleTranscript(input: {
 			durationSeconds === null
 				? held
 				: transcriptionMicroCredits(durationSeconds);
-		const charge = test ? 0 : held > 0 ? Math.min(cost, held) : cost;
+		const charge = billable ? (held > 0 ? Math.min(cost, held) : cost) : 0;
 
 		const debit =
 			charge > 0
