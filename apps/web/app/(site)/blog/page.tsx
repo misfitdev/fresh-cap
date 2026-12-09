@@ -3,7 +3,7 @@ import { UpdatesPage } from "@/components/pages/UpdatesPage";
 import { buildMarketingMetadata } from "@/lib/og/url";
 
 export const metadata: Metadata = buildMarketingMetadata({
-	title: "Blog — Cap",
+	title: "Blog — Fresh Cap",
 	description:
 		"Product updates, guides, and insights from the team building Cap.",
 	path: "/blog",

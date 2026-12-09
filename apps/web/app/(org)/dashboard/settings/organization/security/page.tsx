@@ -1,8 +1,16 @@
+import {
+	getSamlProviderSettings,
+	samlOrigin,
+	samlWorkspaceId,
+} from "@cap/database/auth/saml-login";
 import { getCurrentUser } from "@cap/database/auth/session";
+import { buildEnv, serverEnv } from "@cap/env";
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { getOrganizationAccess } from "@/actions/organization/authorization";
 import { getOrganizationDirectorySync } from "@/actions/organization/directory-sync";
 import { getOrganizationSsoSettings } from "@/actions/organization/sso";
+import { nativeDirectoryConfiguration } from "@/lib/sso/directory-sync";
 import { KeyDoodle } from "../_components/doodles";
 import {
 	SettingsCard,
@@ -14,11 +22,12 @@ import {
 	DirectorySyncCard,
 	directorySyncNotAdded,
 } from "../components/DirectorySyncCard";
+import { DirectSamlForm } from "../components/DirectSamlForm";
 import { SignedBaaCard } from "../components/SignedBaaCard";
 import { SsoCard } from "../components/SsoCard";
 
 export const metadata: Metadata = {
-	title: "Security & Compliance — Cap",
+	title: "Security & Compliance — Fresh Cap",
 };
 
 export default async function OrganizationSecurityPage({
@@ -32,6 +41,54 @@ export default async function OrganizationSecurityPage({
 	const [user, query] = await Promise.all([getCurrentUser(), searchParams]);
 	if (!user) redirect("/auth/signin");
 	if (!user.activeOrganizationId) redirect("/dashboard/caps");
+	if (buildEnv.NEXT_PUBLIC_IS_CAP !== "true") {
+		const allowedWorkspace = samlWorkspaceId() === user.activeOrganizationId;
+		const [access, saml] = await Promise.all([
+			getOrganizationAccess(user.id, user.activeOrganizationId),
+			allowedWorkspace
+				? getSamlProviderSettings(user.activeOrganizationId)
+				: null,
+		]);
+		const canConfigure = allowedWorkspace && access?.role === "owner";
+		const secure = Boolean(samlOrigin());
+		const scimEnabled =
+			nativeDirectoryConfiguration()?.organizationId ===
+			user.activeOrganizationId;
+		return (
+			<SettingsSection title="Identity providers">
+				<SettingsCard>
+					<SettingsRow
+						icon={<KeyDoodle />}
+						title="SAML SSO"
+						description={
+							saml && secure
+								? "SAML sign-in is enabled for this workspace."
+								: allowedWorkspace
+									? "The workspace owner can connect an identity provider."
+									: "Select this workspace with SAML_ORGANIZATION_ID on your Fresh Cap server to allow configuration."
+						}
+					>
+						{canConfigure && (
+							<DirectSamlForm
+								settings={saml}
+								secure={secure}
+								origin={new URL(serverEnv().WEB_URL).origin}
+							/>
+						)}
+					</SettingsRow>
+					<SettingsRow
+						icon={<KeyDoodle />}
+						title="SCIM directory provisioning"
+						description={
+							scimEnabled
+								? "Connect your identity provider to /api/scim/v2 to manage workspace membership."
+								: "Configure SCIM on your Fresh Cap server to enable directory provisioning."
+						}
+					/>
+				</SettingsCard>
+			</SettingsSection>
+		);
+	}
 	if (
 		(query.sso_checkout || query.organizationId) &&
 		query.organizationId !== user.activeOrganizationId

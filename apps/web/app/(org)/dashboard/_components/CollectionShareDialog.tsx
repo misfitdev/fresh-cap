@@ -1,5 +1,6 @@
 "use client";
 
+import { buildEnv } from "@cap/env";
 import {
 	Button,
 	buttonVariants,
@@ -116,7 +117,7 @@ export const CollectionShareDialog = ({
 									<p className="text-sm font-medium text-gray-12">
 										Anyone with the link
 									</p>
-									{!isPro && (
+									{buildEnv.NEXT_PUBLIC_IS_CAP === "true" && !isPro && (
 										<span className="rounded-full bg-blue-11 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white">
 											Pro
 										</span>

@@ -6,7 +6,7 @@ import {
 } from "@/lib/license-redeem";
 
 export const metadata: Metadata = {
-	title: "Redeem | Cap",
+	title: "Redeem | Fresh Cap",
 	description:
 		"Claim a gifted Cap Desktop License, or pick up the license you just bought.",
 	alternates: { canonical: "https://cap.so/redeem" },

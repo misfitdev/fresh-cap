@@ -1,4 +1,6 @@
+import { buildEnv } from "@cap/env";
 import { type NextRequest, NextResponse } from "next/server";
+import { serveSelfHostedInstaller } from "@/lib/self-hosted-downloads";
 import { getGitHubReleases, type ReleaseDownloadKey } from "@/utils/releases";
 
 export const runtime = "nodejs";
@@ -59,6 +61,14 @@ export async function GET(
 			fallback: "macos-x64",
 		},
 		intel: {
+			url: "https://cdn.crabnebula.app/download/cap/cap/latest/platform/dmg-x86_64",
+			fallback: "macos-x64",
+		},
+		"macos-arm64": {
+			url: "https://cdn.crabnebula.app/download/cap/cap/latest/platform/dmg-aarch64",
+			fallback: "macos-arm64",
+		},
+		"macos-x64": {
 			url: "https://cdn.crabnebula.app/download/cap/cap/latest/platform/dmg-x86_64",
 			fallback: "macos-x64",
 		},
@@ -144,11 +154,17 @@ export async function GET(
 		},
 	};
 
-	const download = downloadUrls[platform];
+	const download = Object.hasOwn(downloadUrls, platform)
+		? downloadUrls[platform]
+		: undefined;
 
 	// If the platform is not supported, redirect to the main download page
 	if (!download) {
 		return NextResponse.redirect(new URL("/download", request.url));
+	}
+
+	if (buildEnv.NEXT_PUBLIC_IS_CAP !== "true") {
+		return serveSelfHostedInstaller(download.fallback);
 	}
 
 	const primary = await checkCrabNebulaDownload(download.url);

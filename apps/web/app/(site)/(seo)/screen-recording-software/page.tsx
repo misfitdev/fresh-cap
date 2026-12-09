@@ -8,18 +8,18 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "Screen Recording Software — Free HD Screen Capture | Cap",
+	title: "Screen Recording Software — Free HD Screen Capture | Fresh Cap",
 	description:
 		"Free, open-source screen recording software for Mac and Windows. Capture HD video with audio, share instantly, and own your data. Download Cap today.",
 	alternates: {
 		canonical: "https://cap.so/screen-recording-software",
 	},
 	openGraph: {
-		title: "Screen Recording Software — Free HD Screen Capture | Cap",
+		title: "Screen Recording Software — Free HD Screen Capture | Fresh Cap",
 		description:
 			"Free, open-source screen recording software for Mac and Windows. Capture HD video with audio, share instantly, and own your data.",
 		url: "https://cap.so/screen-recording-software",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "Screen Recording Software — Free HD Screen Capture | Cap",
+		title: "Screen Recording Software — Free HD Screen Capture | Fresh Cap",
 		description:
 			"Free, open-source screen recording software for Mac and Windows. Capture HD video with audio, share instantly, and own your data.",
 		images: [ogImage],

@@ -13,8 +13,10 @@ import { Base } from "./Base";
 
 export function OrganizationSetupPage({
 	firstName,
+	showPaidSteps,
 }: {
 	firstName: string | null | undefined;
+	showPaidSteps: boolean;
 }) {
 	const [organizationName, setOrganizationName] = useState(
 		firstName ? `${firstName}'s organization` : "",
@@ -62,7 +64,9 @@ export function OrganizationSetupPage({
 			}),
 		onSuccess: () => {
 			startTransition(() => {
-				router.push("/onboarding/custom-domain");
+				router.push(
+					showPaidSteps ? "/onboarding/custom-domain" : "/onboarding/download",
+				);
 				router.refresh();
 			});
 		},

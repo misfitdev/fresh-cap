@@ -1,36 +1,15 @@
-<p align="center">
-	<img width="150" height="150" src="https://github.com/CapSoftware/Cap/blob/main/apps/desktop-gpui/icons/Square310x310Logo.png" alt="Cap logo">
-</p>
+# Fresh Cap
 
-<h1 align="center">Cap</h1>
+Fresh Cap is a self-hosted fork of [Cap](https://github.com/CapSoftware/Cap)
+for recording, editing, and sharing screen videos.
 
-<p align="center">
-	Beautiful, shareable screen recordings. Open source, fast, and built for teams that want to own their data.
-</p>
+- Use direct SAML sign-in and SCIM provisioning for your workspace.
+- Connect your own OpenAI-compatible transcription endpoint for recording and API transcripts.
+- Use the developer API without prepaid credits, with operator-configurable request limits.
 
-<p align="center">
-	<a href="https://cap.so">Website</a>
-	 |
-	<a href="https://cap.so/download">Download</a>
-	 |
-	<a href="https://cap.so/docs">Docs</a>
-	 |
-	<a href="https://cap.so/pricing">Pricing</a>
-	 |
-	<a href="https://cap.link/discord">Discord</a>
-</p>
-
-<p align="center">
-	<a href="https://console.algora.io/org/CapSoftware/bounties?status=open">
-		<img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fconsole.algora.io%2Fapi%2Fshields%2FCapSoftware%2Fbounties%3Fstatus%3Dopen" alt="Open bounties">
-	</a>
-</p>
-
-<img src="https://raw.githubusercontent.com/CapSoftware/Cap/refs/heads/main/apps/web/public/landing-cover.png" alt="Cap app preview">
-
-Cap is the open source alternative to Loom. It gives you fast screen recording, polished local editing, instant share links, comments, transcripts, analytics, team workspaces, custom domains, custom S3 storage, and full self-hosting when you need complete control.
-
-Use Cap for product demos, bug reports, onboarding, tutorials, design reviews, engineering walkthroughs, async standups, client updates, and any moment where showing the work is faster than scheduling another call.
+Get started with the [self-hosting guide](apps/web/content/docs/self-hosting.mdx).
+The upstream project provides the original desktop and iOS clients. The source
+license and copyright notices are in [LICENSE](LICENSE).
 
 ## Why Cap
 
@@ -78,9 +57,9 @@ The full product docs live at [cap.so/docs](https://cap.so/docs).
 The fastest way to self-host Cap Web is Docker Compose:
 
 ```bash
-git clone https://github.com/CapSoftware/Cap.git
-cd Cap
-docker compose up -d
+git clone https://github.com/misfitdev/fresh-cap.git
+cd fresh-cap
+docker compose up -d --build
 ```
 
 Cap will be available at `http://localhost:3000`.
@@ -96,10 +75,8 @@ docker compose logs cap-web
 | Method | Best for |
 | --- | --- |
 | Docker Compose | VPS, home servers, and any Docker-capable host |
-| [Railway](https://railway.com/new/template/PwpGcf) | One-click managed hosting |
 | Coolify | Self-hosted PaaS deployments with `docker-compose.coolify.yml` |
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template/PwpGcf)
 
 For production, configure public URLs and replace the default secrets before exposing the deployment to the internet:
 

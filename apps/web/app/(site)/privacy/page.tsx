@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { buildMarketingMetadata } from "@/lib/og/url";
 
 export const metadata: Metadata = buildMarketingMetadata({
-	title: "Privacy Policy — Cap",
+	title: "Privacy Policy — Fresh Cap",
 	path: "/privacy",
 	ogTitle: "Privacy policy",
 	ogTag: "Legal",

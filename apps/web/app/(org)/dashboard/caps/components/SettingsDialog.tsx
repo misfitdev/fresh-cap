@@ -1,3 +1,4 @@
+import { buildEnv } from "@cap/env";
 import {
 	Button,
 	Dialog,
@@ -231,7 +232,7 @@ export const SettingsDialog = ({
 								>
 									<div className="flex gap-1.5 items-center flex-wrap">
 										<p className="text-sm text-gray-12">{option.label}</p>
-										{option.pro && (
+										{buildEnv.NEXT_PUBLIC_IS_CAP === "true" && option.pro && (
 											<p className="py-1 px-1.5 text-[10px] leading-none font-medium rounded-full text-white bg-blue-11">
 												Pro
 											</p>

@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 		description:
 			"Looking for the best Loom alternative? Discover Cap with a built-in Loom video importer. Open-source, privacy-focused screen recorder for Mac & Windows.",
 		url: "https://cap.so/loom-alternative",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

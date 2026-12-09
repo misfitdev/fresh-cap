@@ -12,18 +12,20 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "Video Recording Software — Free HD Capture, Instant Sharing | Cap",
+	title:
+		"Video Recording Software — Free HD Capture, Instant Sharing | Fresh Cap",
 	description:
 		"Cap is free video recording software for Mac and Windows. Record your screen, webcam, and audio in HD, then share instantly with a link. Open-source, no watermarks, no time limits in Studio Mode.",
 	alternates: {
 		canonical: "https://cap.so/video-recording-software",
 	},
 	openGraph: {
-		title: "Video Recording Software — Free HD Capture, Instant Sharing | Cap",
+		title:
+			"Video Recording Software — Free HD Capture, Instant Sharing | Fresh Cap",
 		description:
 			"Cap is free video recording software for Mac and Windows. Record in HD with audio and webcam, then share with a link instantly. Open-source, no watermarks.",
 		url: "https://cap.so/video-recording-software",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -37,7 +39,8 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "Video Recording Software — Free HD Capture, Instant Sharing | Cap",
+		title:
+			"Video Recording Software — Free HD Capture, Instant Sharing | Fresh Cap",
 		description:
 			"Cap is free video recording software for Mac and Windows. Record in HD with audio and webcam, then share with a link instantly. Open-source, no watermarks.",
 		images: [ogImage],
