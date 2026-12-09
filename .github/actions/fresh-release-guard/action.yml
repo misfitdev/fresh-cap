@@ -1,0 +1,13 @@
+name: Verify Fresh Cap release branch
+description: Require the current fresh tip to be linearly based on origin/main.
+inputs:
+  release-sha:
+    description: Source commit when the release workflow explicitly selects one.
+    required: false
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RELEASE_SHA: ${{ inputs.release-sha }}
+      run: bash scripts/ci/check-fresh-release.sh "${RELEASE_SHA:-$GITHUB_SHA}"
