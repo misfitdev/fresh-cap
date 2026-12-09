@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 		description:
 			"Cap is a HIPAA-compliant screen recorder for healthcare teams. Sign a BAA in minutes on the Pro plan, SOC 2 Type II and ISO 27001 certified, plus self-hosting to keep PHI on your own storage.",
 		url: "https://cap.so/hipaa-compliant-screen-recording",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { buildMarketingMetadata } from "@/lib/og/url";
 
 export const metadata: Metadata = buildMarketingMetadata({
-	title: "Data Processing Agreement - Cap",
+	title: "Data Processing Agreement - Fresh Cap",
 	description:
 		"Cap's Data Processing Agreement for GDPR, UK GDPR, and related data protection laws.",
 	path: "/dpa",

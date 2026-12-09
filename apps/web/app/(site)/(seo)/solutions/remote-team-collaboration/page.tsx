@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 		description:
 			"Enhance your remote team collaboration with Cap's secure, open-source screen recording platform. Save time and boost productivity across time zones.",
 		url: "https://cap.so/solutions/remote-team-collaboration",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,

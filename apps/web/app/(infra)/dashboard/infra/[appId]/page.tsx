@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import Link from "next/link";
+import { developerCreditBillingEnabled } from "@/lib/developer-credit-billing-policy";
 import {
 	firstCreditOffersAddCredits,
 	lowBalanceText,
@@ -58,11 +59,12 @@ export default async function InfraOverviewPage({
 }) {
 	const { appId } = await params;
 	const { app } = await requireInfraApp(appId);
+	const billingEnabled = developerCreditBillingEnabled();
 	const monthStart = utcMonthStart(new Date());
 
 	const [monthStorageCharges, recentVideos, proCredit, billing, apiKeys] =
 		await Promise.all([
-			app.creditAccount
+			billingEnabled && app.creditAccount
 				? getInfraStorageChargesSince(app.creditAccount.id, monthStart)
 				: Promise.resolve(0),
 			getDeveloperAppVideos(app.id, { limit: 6 }),
@@ -95,7 +97,7 @@ export default async function InfraOverviewPage({
 					</h1>
 					<EnvTag environment={app.environment} className="mt-3" />
 				</div>
-				{!empty && billing.standing.state === "active" && (
+				{billingEnabled && !empty && billing.standing.state === "active" && (
 					<ButtonLink variant="ghost" href={infraAppPath(app.id, "billing")}>
 						Add credits
 					</ButtonLink>
@@ -109,11 +111,8 @@ export default async function InfraOverviewPage({
 				action
 			/>
 
-			{lowBalance && (
-				<p
-					role="status"
-					className="m-0 max-w-[620px] text-pretty text-[13.5px] leading-[1.55] text-[rgba(232,236,244,0.58)]"
-				>
+			{billingEnabled && lowBalance && (
+				<output className="m-0 max-w-[620px] text-pretty text-[13.5px] leading-[1.55] text-[rgba(232,236,244,0.58)]">
 					{lowBalance}{" "}
 					<Link
 						href={infraAppPath(app.id, "billing")}
@@ -121,11 +120,13 @@ export default async function InfraOverviewPage({
 					>
 						Go to Billing
 					</Link>
-				</p>
+				</output>
 			)}
 
 			<Figures>
-				<Figure label="Credit balance" value={formatCredits(balance)} lead />
+				{billingEnabled && (
+					<Figure label="Credit balance" value={formatCredits(balance)} lead />
+				)}
 				<Figure
 					label="Minutes stored"
 					value={formatMinutes(usage.totalMinutes)}
@@ -134,10 +135,12 @@ export default async function InfraOverviewPage({
 					label="Videos"
 					value={usage.videoCount.toLocaleString("en-US")}
 				/>
-				<Figure
-					label={`Storage in ${monthFormat.format(monthStart)}`}
-					value={formatCharge(monthStorageCharges)}
-				/>
+				{billingEnabled && (
+					<Figure
+						label={`Storage in ${monthFormat.format(monthStart)}`}
+						value={formatCharge(monthStorageCharges)}
+					/>
+				)}
 			</Figures>
 
 			<div className="grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
@@ -154,17 +157,20 @@ export default async function InfraOverviewPage({
 						</div>
 						<UploadDrop
 							creditsLink={
+								billingEnabled &&
 								!firstCreditOffersAddCredits({
 									balanceMicroCredits: balance,
 									proCreditStatus: proCredit.status,
 								})
 							}
 						/>
-						<FirstCredit
-							appId={app.id}
-							balanceMicroCredits={balance}
-							proCredit={proCredit}
-						/>
+						{billingEnabled && (
+							<FirstCredit
+								appId={app.id}
+								balanceMicroCredits={balance}
+								proCredit={proCredit}
+							/>
+						)}
 						<ApiGuide />
 					</section>
 				) : (

@@ -172,6 +172,7 @@ const run = () =>
 	developerTranscribeWorkflow({ transcriptId: "tr-1", runId: "run-1" });
 
 beforeEach(() => {
+	vi.stubEnv("NEXT_PUBLIC_IS_CAP", "true");
 	fake().reset();
 	context.objects = new Map([[SOURCE_KEY, wavHeader()]]);
 	context.ledgerIds = 0;
@@ -222,7 +223,10 @@ beforeEach(() => {
 	});
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
+});
 
 const expectRefusedAsTooLong = () => {
 	expect(transcript()).toMatchObject({
@@ -239,6 +243,22 @@ const expectRefusedAsTooLong = () => {
 };
 
 describe("developer transcribe workflow", () => {
+	it("finishes a self-hosted transcript without credits or a charge", async () => {
+		vi.stubEnv("NEXT_PUBLIC_IS_CAP", undefined);
+		fake().rows(developerCreditAccounts).splice(0);
+		const audio = mp3Frames(Math.round(30 / FRAME_SECONDS));
+		media.convert = () => new Response(streamOf(audio, 1), { status: 200 });
+		expect((await run()).success).toBe(true);
+		expect(transcript()).toMatchObject({
+			status: "complete",
+			text: "hello world",
+			billedMicroCredits: 0,
+			reservedMicroCredits: 0,
+		});
+		expect(balance()).toBeUndefined();
+		expect(ledger()).toHaveLength(0);
+	});
+
 	it("transcribes, charges the measured length once and keeps only the result", async () => {
 		const frames = Math.round(30 / FRAME_SECONDS);
 		const audio = mp3Frames(frames);

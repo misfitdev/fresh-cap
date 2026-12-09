@@ -1,3 +1,4 @@
+import { buildEnv } from "@cap/env";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 import { doodleHost } from "./doodles";
@@ -98,6 +99,8 @@ export function SettingsRow({
 }
 
 export function ProChip() {
+	if (buildEnv.NEXT_PUBLIC_IS_CAP !== "true") return null;
+
 	return (
 		<span className="inline-flex items-center px-1.5 h-[18px] text-[10px] font-semibold leading-none text-white rounded-full bg-blue-9">
 			Pro

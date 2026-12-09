@@ -187,7 +187,7 @@ export const Passkeys = ({
 					title="Sign in with a passkey"
 					description={
 						supported === false
-							? "This browser doesn't support passkeys. Open Cap in a recent version of Safari, Chrome, Edge or Firefox to add one."
+							? "This browser doesn't support passkeys. Open Fresh Cap in a recent version of Safari, Chrome, Edge or Firefox to add one."
 							: "Use Face ID, Touch ID, Windows Hello or your password manager to sign in, instead of waiting for an email code."
 					}
 					control={
@@ -322,7 +322,7 @@ export const Passkeys = ({
 				<DialogContent>
 					<DialogHeader
 						icon={<Trash2 className="size-4" />}
-						description="It will stop working for Cap sign-in. You can still sign in with your email, and you can also delete it from your device or password manager."
+						description="It will stop working for Fresh Cap sign-in. You can still sign in with your email, and you can also delete it from your device or password manager."
 					>
 						<DialogTitle>Remove "{removeTarget?.name}"?</DialogTitle>
 					</DialogHeader>

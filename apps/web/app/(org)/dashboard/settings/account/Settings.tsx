@@ -244,7 +244,7 @@ export const Settings = ({
 							description={
 								emailManaged
 									? "Your organization manages this address."
-									: "This is the email address you sign in to Cap with."
+									: "This is the email address you sign in to Fresh Cap with."
 							}
 							control={
 								<div className="flex gap-2 w-full sm:w-auto">
@@ -318,7 +318,7 @@ export const Settings = ({
 				<SettingsCard>
 					<SettingsRow
 						title="Sign out of all devices"
-						description="Invalidate every Cap web session, desktop app authentication token, CLI API key, and passkey connected to your account."
+						description="Invalidate every Fresh Cap web session, desktop app authentication token, CLI API key, and passkey connected to your account."
 						control={
 							<Button
 								type="button"
@@ -341,7 +341,7 @@ export const Settings = ({
 				<DialogContent>
 					<DialogHeader
 						icon={<LogOut className="size-4" />}
-						description="This will immediately invalidate existing Cap web sessions, desktop session tokens, desktop API keys, CLI API keys, and passkeys for your account."
+						description="This will immediately invalidate existing Fresh Cap web sessions, desktop session tokens, desktop API keys, CLI API keys, and passkeys for your account."
 					>
 						<DialogTitle>Sign out of all devices?</DialogTitle>
 					</DialogHeader>
@@ -350,8 +350,8 @@ export const Settings = ({
 							You will be signed out of this browser after the reset completes.
 						</p>
 						<p>
-							The Cap desktop app may need you to click Sign out, then sign in
-							again before uploads and settings sync work.
+							The desktop app may need you to click Sign out, then sign in again
+							before uploads and settings sync work.
 						</p>
 					</div>
 					<DialogFooter>

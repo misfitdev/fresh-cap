@@ -9,6 +9,7 @@ import { TabSquiggle } from "./doodles";
 
 export function SettingsNav() {
 	const pathname = usePathname();
+	const hosted = buildEnv.NEXT_PUBLIC_IS_CAP === "true";
 	const tabs = [
 		{ label: "General", href: "/dashboard/settings/organization" },
 		{
@@ -27,18 +28,18 @@ export function SettingsNav() {
 			label: "Members",
 			href: "/dashboard/settings/organization/members",
 		},
-		...(buildEnv.NEXT_PUBLIC_IS_CAP
+		...(hosted
 			? [
 					{
 						label: "Billing",
 						href: "/dashboard/settings/organization/billing",
 					},
-					{
-						label: "Security & Compliance",
-						href: "/dashboard/settings/organization/security",
-					},
 				]
 			: []),
+		{
+			label: hosted ? "Security & Compliance" : "Security",
+			href: "/dashboard/settings/organization/security",
+		},
 	];
 
 	return (

@@ -8,6 +8,7 @@ import { db } from "@cap/database";
 import { developerTranscripts } from "@cap/database/schema";
 import { eq } from "drizzle-orm";
 import { sleep } from "workflow";
+import { developerCreditBillingEnabled } from "@/lib/developer-credit-billing-policy";
 import {
 	extractTranscriptAudioBytes,
 	TRANSCRIPT_AUDIO_BITS_PER_SECOND,
@@ -781,7 +782,7 @@ async function extractAudio(
 		return failure("source_missing", FAILURE_MESSAGES.source_missing);
 	}
 	const heldSeconds = transcriptHoldCoversSeconds(
-		transcript.test
+		transcript.test || !developerCreditBillingEnabled()
 			? TRANSCRIPT_FULL_HOLD_MICRO_CREDITS
 			: Number(transcript.reservedMicroCredits) || 0,
 	);

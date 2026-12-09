@@ -1,6 +1,6 @@
 "use client";
 
-import { LogoBadge } from "@cap/ui";
+import { Logo } from "@cap/ui";
 import { useClickAway } from "@uidotdev/usehooks";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
@@ -53,8 +53,11 @@ export const AdminMobileNav = () => {
 			</AnimatePresence>
 			<div className="flex fixed z-[51] w-full h-16 border-b border-gray-3 bg-gray-1 lg:border-none lg:hidden">
 				<div className="flex gap-3 items-center px-4 w-full h-full">
-					<Link className="block flex-shrink-0" href="/dashboard">
-						<LogoBadge className="block w-auto h-8" />
+					<Link
+						className="flex shrink-0 items-center gap-1.5"
+						href="/dashboard"
+					>
+						<Logo productName="Fresh Cap" className="size-8" />
 					</Link>
 					<div className="flex-1 min-w-0">
 						<DashboardSearch shortcutEnabled={false} />

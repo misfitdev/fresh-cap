@@ -3788,7 +3788,9 @@ const ApiLive = HttpApiBuilder.api(Mobile.MobileApiContract).pipe(
 							),
 							googleAuthAvailable: Boolean(serverEnv().GOOGLE_CLIENT_ID),
 							workosAuthAvailable: Boolean(
-								serverEnv().WORKOS_CLIENT_ID && serverEnv().WORKOS_API_KEY,
+								process.env.NEXT_PUBLIC_IS_CAP === "true" &&
+									serverEnv().WORKOS_CLIENT_ID &&
+									serverEnv().WORKOS_API_KEY,
 							),
 						}),
 					)

@@ -11,7 +11,7 @@ const ogImage = ogImageUrl({
 });
 
 export const metadata: Metadata = {
-	title: "MOV to MP4 Converter - Free Online Video Converter | Cap",
+	title: "MOV to MP4 Converter - Free Online Video Converter | Fresh Cap",
 	description:
 		"Convert Apple QuickTime MOV videos to MP4 format directly in your browser. Free, private, no upload needed. Works with iPhone recordings, screen captures, and any MOV file.",
 	keywords: [
@@ -24,11 +24,11 @@ export const metadata: Metadata = {
 		"browser mov converter",
 	],
 	openGraph: {
-		title: "MOV to MP4 Converter - Free Online Video Converter | Cap",
+		title: "MOV to MP4 Converter - Free Online Video Converter | Fresh Cap",
 		description:
 			"Convert MOV videos to the universally compatible MP4 format directly in your browser. No uploads, no installs, 100% private. Works with iPhone recordings and QuickTime files.",
 		url: "https://cap.so/tools/convert/mov-to-mp4",
-		siteName: "Cap",
+		siteName: "Fresh Cap",
 		images: [
 			{
 				url: ogImage,
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "MOV to MP4 Converter - Free Online Video Converter | Cap",
+		title: "MOV to MP4 Converter - Free Online Video Converter | Fresh Cap",
 		description:
 			"Convert MOV to MP4 directly in your browser. No uploads, no installs, 100% private.",
 		images: [ogImage],

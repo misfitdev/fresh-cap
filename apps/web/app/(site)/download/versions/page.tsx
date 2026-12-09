@@ -1,6 +1,8 @@
+import { buildEnv } from "@cap/env";
 import { format, parseISO } from "date-fns";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { buildMarketingMetadata } from "@/lib/og/url";
 import {
 	LAST_TAURI_VERSION,
@@ -14,7 +16,7 @@ import {
 } from "@/utils/releases";
 
 export const metadata: Metadata = buildMarketingMetadata({
-	title: "All Versions — Cap",
+	title: "All Versions — Fresh Cap",
 	description:
 		"Download previous versions of Cap for macOS, Windows, and Linux.",
 	path: "/download/versions",
@@ -247,6 +249,8 @@ function ReleaseRow({
 }
 
 export default async function VersionsPage() {
+	if (buildEnv.NEXT_PUBLIC_IS_CAP !== "true") redirect("/download");
+
 	let releases: Release[] = [];
 	let error: string | null = null;
 

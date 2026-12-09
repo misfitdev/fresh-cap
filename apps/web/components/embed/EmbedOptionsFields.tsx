@@ -1,5 +1,6 @@
 "use client";
 
+import { buildEnv } from "@cap/env";
 import { Switch } from "@cap/ui";
 import { useId } from "react";
 import type { EmbedOptions } from "@/lib/embed-options";
@@ -74,7 +75,7 @@ export function EmbedOptionsFields({
 						>
 							<span className="flex items-center gap-1.5 font-medium text-gray-12">
 								{row.label}
-								{locked && (
+								{buildEnv.NEXT_PUBLIC_IS_CAP === "true" && locked && (
 									<span className="inline-flex h-[18px] items-center rounded-full bg-blue-9 px-1.5 text-[10px] font-semibold leading-none text-white">
 										Pro
 									</span>
