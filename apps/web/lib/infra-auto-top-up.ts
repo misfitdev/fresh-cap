@@ -22,6 +22,7 @@ import {
 } from "drizzle-orm";
 import { after } from "next/server";
 import type Stripe from "stripe";
+import { developerCreditBillingEnabled } from "@/lib/developer-credit-billing-policy";
 import { addCreditsToAccount } from "@/lib/developer-credits";
 import { developerCreditsProductId } from "@/lib/developer-credits-product";
 import { MICRO_CREDITS_PER_DOLLAR } from "@/lib/developer-pricing";
@@ -642,6 +643,8 @@ export async function runAutoTopUp(
 	accountId: string,
 	now: Date = new Date(),
 ): Promise<AutoTopUpResult> {
+	if (!developerCreditBillingEnabled())
+		return { state: "skipped", reason: "not_found" };
 	const [account] = await db()
 		.select({
 			appId: developerCreditAccounts.appId,
@@ -955,6 +958,7 @@ export async function runDueAutoTopUps(
 	{ until = Number.POSITIVE_INFINITY }: { until?: number } = {},
 ) {
 	const summary = { attempted: 0, succeeded: 0, failed: 0 };
+	if (!developerCreditBillingEnabled()) return summary;
 	let cursor: DueCursor | null = null;
 	for (;;) {
 		const due: DueCursor[] = await dueAutoTopUpsAfter(now, cursor);
@@ -994,6 +998,7 @@ export type AutoTopUpTarget = { accountId: string } | { appId: string };
 export async function scheduleAutoTopUp(
 	target: AutoTopUpTarget,
 ): Promise<void> {
+	if (!developerCreditBillingEnabled()) return;
 	const attempt = async () => {
 		try {
 			const accountId = await creditAccountOf(target);

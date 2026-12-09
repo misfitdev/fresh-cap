@@ -1,5 +1,6 @@
 "use client";
 
+import { buildEnv } from "@cap/env";
 import {
 	Button,
 	CardDescription,
@@ -546,11 +547,12 @@ export const NewSpaceForm: React.FC<NewSpaceFormProps> = (props) => {
 										<div>
 											<div className="flex gap-1.5 items-center">
 												<p className="text-sm text-gray-12">{option.label}</p>
-												{option.pro && (
-													<span className="rounded-full bg-blue-11 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white">
-														Pro
-													</span>
-												)}
+												{buildEnv.NEXT_PUBLIC_IS_CAP === "true" &&
+													option.pro && (
+														<span className="rounded-full bg-blue-11 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white">
+															Pro
+														</span>
+													)}
 											</div>
 											<p className="text-xs text-gray-10">
 												{option.description}

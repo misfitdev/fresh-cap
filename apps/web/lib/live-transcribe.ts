@@ -10,6 +10,7 @@ import {
 	startFarmLiveTranscription,
 	WORKFLOW_LIVE_SESSION,
 } from "@/lib/live-transcribe-farm";
+import { usesCustomVideoTranscription } from "@/lib/video-transcription-provider";
 import { liveTranscribeWorkflow } from "@/workflows/live-transcribe";
 
 const getAffectedRows = (result: unknown) => {
@@ -40,7 +41,7 @@ export async function maybeStartLiveTranscription({
 	orgId: Organisation.OrganisationId;
 }): Promise<LiveTranscriptionStart> {
 	try {
-		if (!serverEnv().ASSEMBLY_API_KEY) {
+		if (usesCustomVideoTranscription() || !serverEnv().ASSEMBLY_API_KEY) {
 			return "skipped";
 		}
 

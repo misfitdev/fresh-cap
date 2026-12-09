@@ -5,7 +5,7 @@ import { formatStarCount, getGitHubStars } from "@/utils/github";
 import { createBreadcrumbSchema } from "@/utils/web-schema";
 
 export const metadata: Metadata = buildMarketingMetadata({
-	title: "About — Cap",
+	title: "About — Fresh Cap",
 	description:
 		"Cap is the open source alternative to Loom. Learn why we started Cap and our commitment to privacy, transparency, and community-driven development.",
 	path: "/about",

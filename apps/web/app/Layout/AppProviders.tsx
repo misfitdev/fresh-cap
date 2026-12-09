@@ -1,3 +1,4 @@
+import { samlConfiguration } from "@cap/database/auth/saml-login";
 import { buildEnv, serverEnv } from "@cap/env";
 import { STRIPE_PLAN_IDS } from "@cap/utils";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
@@ -27,7 +28,12 @@ export async function AppProviders({ children }: PropsWithChildren) {
 						<PublicEnvContext
 							value={{
 								webUrl: buildEnv.NEXT_PUBLIC_WEB_URL,
-								workosAuthAvailable: !!serverEnv().WORKOS_CLIENT_ID,
+								samlAuthAvailable: Boolean(await samlConfiguration()),
+								workosAuthAvailable:
+									buildEnv.NEXT_PUBLIC_IS_CAP === "true" &&
+									Boolean(
+										serverEnv().WORKOS_CLIENT_ID && serverEnv().WORKOS_API_KEY,
+									),
 								googleAuthAvailable: !!serverEnv().GOOGLE_CLIENT_ID,
 								googleOneTapClientId:
 									(serverEnv().GOOGLE_CLIENT_SECRET &&
