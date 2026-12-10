@@ -33,8 +33,14 @@ git tag "fresh-build/$version" fresh
 git push origin "refs/tags/fresh-build/$version"
 ```
 
-The workflow creates a draft GitHub release with macOS Apple Silicon and Intel
-disk images, a Windows x64 installer, checksums, and an `images.json` manifest
+For a review release, use the next patch after the latest published upstream
+version, with a `-preview.N` suffix. For example, after upstream publishes
+`0.6.3`, tag `fresh-build/0.6.4-preview.1` on the rebased `fresh` tip when it
+declares `0.6.4`. Increment `N` for later review builds of that version.
+
+The workflow publishes review builds as GitHub prereleases and prepares
+stable builds as drafts. Both include macOS Apple Silicon and Intel disk
+images, a Windows x64 installer, checksums, and an `images.json` manifest
 that pins the web and media-server images in GHCR. Set both GHCR packages to
 public after the first build for anonymous deployment pulls.
 

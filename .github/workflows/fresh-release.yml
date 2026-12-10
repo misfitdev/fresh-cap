@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Fresh Cap version in major.minor.patch format.
+        description: Fresh Cap stable or next-patch preview version.
         required: true
         type: string
 
@@ -127,6 +127,7 @@ jobs:
             bundles: nsis
             asset: Fresh-Cap-Windows-x64.exe
     env:
+      VERSION: ${{ needs.preflight.outputs.version }}
       TARGET: ${{ matrix.target }}
       RUST_TARGET_TRIPLE: ${{ matrix.target }}
       CAP_FRESH_RELEASE: "1"
@@ -163,7 +164,7 @@ jobs:
       - name: Prepare desktop build
         shell: bash
         run: |
-          node scripts/prepare-fresh-desktop-release.mjs
+          node scripts/prepare-fresh-desktop-release.mjs "$VERSION"
           printf '%s\n' "RUST_TARGET_TRIPLE=$TARGET" > .env
           bun run cap-setup
 
@@ -197,7 +198,7 @@ jobs:
           path: release/${{ matrix.asset }}
           if-no-files-found: error
 
-  draft:
+  release:
     needs: [preflight, containers, desktop]
     runs-on: ubuntu-24.04
     permissions:
@@ -215,6 +216,7 @@ jobs:
           allow-build-tag: "true"
 
       - name: Verify the upstream release is still published
+        if: "!contains(needs.preflight.outputs.version, '-preview.')"
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/check-fresh-release-version.sh "$VERSION"
@@ -244,11 +246,15 @@ jobs:
             '{version: $version, commit: $commit, web: $web, media_server: $media_server}' > images.json
           sha256sum Fresh-Cap-macOS-arm64.dmg Fresh-Cap-macOS-x64.dmg Fresh-Cap-Windows-x64.exe images.json > SHA256SUMS
 
-      - name: Create draft GitHub release
+      - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "fresh-v$VERSION" --draft --target "$GITHUB_SHA" \
+          release_flags=(--draft)
+          if [[ "$VERSION" == *-preview.* ]]; then
+            release_flags=(--prerelease --latest=false)
+          fi
+          gh release create "fresh-v$VERSION" "${release_flags[@]}" --target "$GITHUB_SHA" \
             --title "Fresh Cap $VERSION" \
             --notes "Built from fresh at $GITHUB_SHA. The macOS installers are ad-hoc signed and are not notarized. The Windows installer is unsigned. Set your self-hosted server in Settings → General before signing in. Use images.json to deploy the corresponding web and media-server images by digest." \
             release/Fresh-Cap-macOS-arm64.dmg release/Fresh-Cap-macOS-x64.dmg \
