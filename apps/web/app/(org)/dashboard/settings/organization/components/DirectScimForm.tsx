@@ -2,8 +2,58 @@
 
 import { Button, Input } from "@cap/ui";
 import type { Organisation } from "@cap/web-domain";
-import { useActionState, useId, useState } from "react";
+import { Copy } from "lucide-react";
+import { startTransition, useActionState, useId, useState } from "react";
+import { toast } from "sonner";
 import { saveDirectScimSettings } from "@/actions/organization/direct-scim";
+
+function ScimCopyField({
+	id,
+	label,
+	value,
+	kind,
+}: {
+	id: string;
+	label: string;
+	value: string;
+	kind: "endpoint" | "token";
+}) {
+	return (
+		<div className="grid gap-1.5">
+			<label htmlFor={id} className="text-sm text-gray-12">
+				{label}
+			</label>
+			<div className="flex items-center gap-2">
+				<Input
+					id={id}
+					value={value}
+					readOnly
+					autoComplete="off"
+					className="min-w-0 flex-1"
+				/>
+				<Button
+					type="button"
+					variant="outline"
+					size="xs"
+					aria-label={`Copy SCIM ${kind}`}
+					onClick={async () => {
+						try {
+							await navigator.clipboard.writeText(value);
+							toast.success(`SCIM ${kind} copied`);
+						} catch {
+							toast.error(
+								`Couldn't copy the ${kind}. Select it and copy it manually.`,
+							);
+						}
+					}}
+				>
+					<Copy className="size-3.5" aria-hidden="true" />
+					Copy {kind}
+				</Button>
+			</div>
+		</div>
+	);
+}
 
 export function DirectScimForm({
 	organizationId,
@@ -16,23 +66,31 @@ export function DirectScimForm({
 	configured: boolean;
 	domains: string;
 }) {
-	const [state, action, pending] = useActionState(
+	const [tokenState, tokenAction, tokenPending] = useActionState(
+		saveDirectScimSettings.bind(null, organizationId),
+		{},
+	);
+	const [domainState, domainAction, domainPending] = useActionState(
 		saveDirectScimSettings.bind(null, organizationId),
 		{},
 	);
 	const formId = useId();
 	const [allowedDomains, setAllowedDomains] = useState(domains);
-	const rotate = configured || Boolean(state.token);
+	const token = tokenState.token;
+	const rotate = configured || Boolean(token);
+	const pending = tokenPending || domainPending;
 
 	return (
-		<form action={action} className="mt-5 grid max-w-2xl gap-3">
-			<label
-				htmlFor={`${formId}-endpoint`}
-				className="grid gap-1.5 text-sm text-gray-12"
-			>
-				SCIM endpoint
-				<Input id={`${formId}-endpoint`} value={endpoint} readOnly />
-			</label>
+		<form
+			action={rotate ? domainAction : tokenAction}
+			className="mt-5 grid max-w-2xl gap-3"
+		>
+			<ScimCopyField
+				id={`${formId}-endpoint`}
+				label="SCIM endpoint"
+				value={endpoint}
+				kind="endpoint"
+			/>
 			<label
 				htmlFor={`${formId}-domains`}
 				className="grid gap-1.5 text-sm text-gray-12"
@@ -50,34 +108,56 @@ export function DirectScimForm({
 			<input
 				type="hidden"
 				name="intent"
-				value={rotate ? "rotate" : "generate"}
+				value={rotate ? "save-domains" : "generate"}
 			/>
 			{rotate && (
 				<p className="text-sm text-gray-11">
 					Rotating the token invalidates the previous one.
 				</p>
 			)}
-			<div>
+			<div className="flex flex-wrap gap-2">
 				<Button type="submit" disabled={pending}>
-					{rotate ? "Rotate token" : "Generate token"}
+					{rotate ? "Save domains" : "Generate token"}
 				</Button>
+				{rotate && (
+					<Button
+						type="button"
+						variant="outline"
+						disabled={pending}
+						onClick={() => {
+							if (
+								!window.confirm(
+									"Rotate the SCIM token? The current token stops working immediately. Provisioning will fail until you update your identity provider with the new token.",
+								)
+							)
+								return;
+							const form = new FormData();
+							form.set("intent", "rotate");
+							startTransition(() => tokenAction(form));
+						}}
+					>
+						Rotate token
+					</Button>
+				)}
 			</div>
-			{state.token && (
-				<label
-					htmlFor={`${formId}-token`}
-					className="grid gap-1.5 text-sm text-gray-12"
-				>
-					Copy this token before leaving this page
-					<Input
-						id={`${formId}-token`}
-						value={state.token}
-						readOnly
-						autoComplete="off"
-					/>
-				</label>
+			{domainState.domainsSaved && (
+				<output className="text-sm text-gray-11">
+					Allowed email domains saved.
+				</output>
 			)}
-			{state.error && (
-				<output className="text-sm text-red-11">{state.error}</output>
+			{domainState.error && (
+				<output className="text-sm text-red-11">{domainState.error}</output>
+			)}
+			{token && (
+				<ScimCopyField
+					id={`${formId}-token`}
+					label="Copy this token before leaving this page"
+					value={token}
+					kind="token"
+				/>
+			)}
+			{tokenState.error && (
+				<output className="text-sm text-red-11">{tokenState.error}</output>
 			)}
 		</form>
 	);
