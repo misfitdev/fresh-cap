@@ -4,10 +4,14 @@ inputs:
   release-sha:
     description: Source commit when the release workflow explicitly selects one.
     required: false
+  allow-build-tag:
+    description: Permit a Fresh Cap build request tag pointing to the release branch.
+    default: "false"
 runs:
   using: composite
   steps:
     - shell: bash
       env:
         RELEASE_SHA: ${{ inputs.release-sha }}
+        ALLOW_FRESH_BUILD_TAG: ${{ inputs.allow-build-tag }}
       run: bash scripts/ci/check-fresh-release.sh "${RELEASE_SHA:-$GITHUB_SHA}"

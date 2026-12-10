@@ -23,10 +23,12 @@ git rebase origin/main
 git push --force-with-lease origin fresh
 ```
 
-Dispatch **publish** on `fresh` with a version such as `0.1.0`:
+Request the build for a version such as `0.1.0` by tagging the rebased
+`fresh` tip:
 
 ```bash
-gh workflow run publish.yml --repo misfitdev/fresh-cap --ref fresh -f fresh_version=0.1.0
+git tag fresh-build/0.1.0 fresh
+git push origin refs/tags/fresh-build/0.1.0
 ```
 
 The workflow creates a draft GitHub release with macOS Apple Silicon and Intel
