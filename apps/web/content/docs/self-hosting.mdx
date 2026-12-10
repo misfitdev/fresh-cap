@@ -74,9 +74,12 @@ Browsers upload recordings straight to the storage bucket. If you point Cap at y
 
 ### Host desktop installers
 
-Fresh Cap lists the installers you publish at `/download`. Mount a dedicated
-host directory into the `cap-web` container at `/downloads` using a Compose
-override:
+Release images link to their matching GitHub installers at `/download`.
+Set `FRESH_CAP_DESKTOP_VERSION` on `cap-web` to select an existing published
+version explicitly, such as `0.6.4-preview.3`.
+
+For source builds without a pinned desktop version, mount a dedicated host
+directory into the `cap-web` container at `/downloads` to serve local installers.
 
 ```yaml
 services:
@@ -170,15 +173,21 @@ These settings apply to API requests. Media size and duration limits still apply
 
 ## Direct SAML sign-in
 
-Fresh Cap can use an operator-configured SAML identity provider for one
-organization. Set `SAML_ORGANIZATION_ID` on the `cap-web` service to select your workspace.
-The workspace owner can then enter provider settings under **Organization settings → Security → SAML SSO**. Serve Fresh Cap over HTTPS before using SAML sign-in. You can also supply the provider settings through environment variables:
+Fresh Cap can use a SAML identity provider for one organization. On a
+single-workspace server, the workspace owner can enter the provider settings
+under **Organization settings → Security → SAML SSO** after the first sign-in.
+Fresh Cap saves the provider in the workspace so it can keep using it when
+you add more workspaces. Serve Fresh Cap over HTTPS before using SAML sign-in.
+
+On a server with several workspaces and no saved provider, an operator can
+select the SAML workspace with `SAML_ORGANIZATION_ID` on `cap-web`. This variable
+also preserves the selection on existing deployments that already set it.
+You can supply the provider settings through environment variables:
 
 ```bash
 SAML_IDP_SSO_URL=https://identity.example.com/saml/login
 SAML_IDP_ENTITY_ID=https://identity.example.com/saml
 SAML_IDP_CERT="-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
-SAML_ORGANIZATION_ID=your-workspace-id
 SAML_EMAIL_ATTRIBUTE=email
 ```
 
