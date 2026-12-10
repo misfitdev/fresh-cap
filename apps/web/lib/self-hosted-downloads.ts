@@ -14,6 +14,24 @@ export const selfHostedInstallers = {
 	"linux-pacman": ["Linux · Arch", "Fresh-Cap-Linux-x64.pkg.tar.zst"],
 } satisfies Record<ReleaseDownloadKey, [string, string]>;
 
+const releasePlatforms = ["macos-arm64", "windows"] as const;
+
+export function pinnedFreshCapInstallers() {
+	const version = process.env.FRESH_CAP_DESKTOP_VERSION?.trim();
+	if (!version || !/^\d+\.\d+\.\d+(?:-preview\.[1-9]\d*)?$/.test(version)) {
+		return null;
+	}
+
+	return releasePlatforms.map((platform) => {
+		const [label, filename] = selfHostedInstallers[platform];
+		return {
+			platform,
+			label,
+			href: `https://github.com/misfitdev/fresh-cap/releases/download/fresh-v${version}/${filename}`,
+		};
+	});
+}
+
 function installerPath(filename: string) {
 	return join(process.env.FRESH_CAP_DOWNLOAD_DIR || "/downloads", filename);
 }
@@ -24,13 +42,18 @@ function ignoreMissingFile(error: NodeJS.ErrnoException) {
 }
 
 export async function listSelfHostedInstallers() {
+	const pinned = pinnedFreshCapInstallers();
+	if (pinned) return pinned;
+
 	const installers = await Promise.all(
 		Object.entries(selfHostedInstallers).map(
 			async ([platform, [label, filename]]) => {
 				const info = await stat(installerPath(filename)).catch(
 					ignoreMissingFile,
 				);
-				return info?.isFile() && info.size > 0 ? { platform, label } : null;
+				return info?.isFile() && info.size > 0
+					? { platform, label, href: `/download/${platform}` }
+					: null;
 			},
 		),
 	);

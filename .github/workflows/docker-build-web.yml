@@ -8,6 +8,13 @@ on:
         required: false
         default: "latest"
         type: string
+      fresh_desktop_version:
+        description: "Published Fresh Cap desktop version to link from this web image"
+        required: false
+        type: string
+
+env:
+  IMAGE_BASENAME: ${{ github.repository == 'misfitdev/fresh-cap' && 'fresh-cap-web' || 'cap-web' }}
 
 jobs:
   build:
@@ -35,6 +42,20 @@ jobs:
         if: github.repository == 'misfitdev/fresh-cap'
         uses: ./.github/actions/fresh-release-guard
 
+      - name: Verify the matching Fresh Cap installers
+        if: github.repository == 'misfitdev/fresh-cap'
+        shell: bash
+        env:
+          DESKTOP_VERSION: ${{ inputs.fresh_desktop_version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$DESKTOP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-preview\.[1-9][0-9]*)?$ ]]; then
+            echo "::error::Set fresh_desktop_version to a published Fresh Cap desktop version."
+            exit 1
+          fi
+          gh release view "fresh-v$DESKTOP_VERSION" --json isDraft,assets |
+            jq -e '(.assets | map(.name)) as $names | (.isDraft == false and ($names | index("Fresh-Cap-macOS-arm64.dmg") != null and index("Fresh-Cap-Windows-x64.exe") != null))'
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -52,19 +73,22 @@ jobs:
 
       - name: Downcase GITHUB_REPOSITORY_OWNER
         run: |
-          echo "REPOSITORY_OWNER=${GITHUB_REPOSITORY_OWNER@L}" >>${GITHUB_ENV}
+          echo "REPOSITORY_OWNER=${GITHUB_REPOSITORY_OWNER@L}" >> "$GITHUB_ENV"
 
       - name: Build and Push Platform Image
         id: build
         uses: docker/build-push-action@v5
+        env:
+          CACHE_SCOPE: ${{ github.repository == 'misfitdev/fresh-cap' && matrix.platform == 'amd64' && 'fresh-cap-web' || format('buildx-{0}', matrix.platform) }}
         with:
           context: .
           file: apps/web/Dockerfile
           platforms: linux/${{ matrix.platform }}
+          build-args: ${{ github.repository == 'misfitdev/fresh-cap' && format('FRESH_CAP_DESKTOP_VERSION={0}', inputs.fresh_desktop_version) || '' }}
           push: true
-          outputs: type=image,name=ghcr.io/${{ env.REPOSITORY_OWNER }}/cap-web,push-by-digest=true
-          cache-from: type=gha,scope=buildx-${{ matrix.platform }}
-          cache-to: type=gha,mode=max,scope=buildx-${{ matrix.platform }}
+          outputs: type=image,name=ghcr.io/${{ env.REPOSITORY_OWNER }}/${{ env.IMAGE_BASENAME }},push-by-digest=true
+          cache-from: type=gha,scope=${{ env.CACHE_SCOPE }}
+          cache-to: type=gha,mode=max,scope=${{ env.CACHE_SCOPE }}
 
       - name: Export Digest
         run: |
@@ -118,9 +142,15 @@ jobs:
 
       - name: Downcase GITHUB_REPOSITORY_OWNER
         run: |
-          echo "REPOSITORY_OWNER=${GITHUB_REPOSITORY_OWNER@L}" >>${GITHUB_ENV}
+          echo "REPOSITORY_OWNER=${GITHUB_REPOSITORY_OWNER@L}" >> "$GITHUB_ENV"
 
       - name: Create Image Manifest
+        env:
+          IMAGE_TAG: ${{ inputs.tag || 'latest' }}
         run: |
-          docker buildx imagetools create -t ghcr.io/${{ env.REPOSITORY_OWNER }}/cap-web:${{ inputs.tag || 'latest' }} \
-            $(find /tmp/digests -type f -not -path "*/\.*" -exec basename {} \; | xargs -I {} echo "ghcr.io/${{ env.REPOSITORY_OWNER }}/cap-web@sha256:{}")
+          image="ghcr.io/$REPOSITORY_OWNER/$IMAGE_BASENAME"
+          digests=()
+          for file in /tmp/digests/*; do
+            digests+=("$image@sha256:${file##*/}")
+          done
+          docker buildx imagetools create -t "$image:$IMAGE_TAG" "${digests[@]}"

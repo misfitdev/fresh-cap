@@ -57,12 +57,9 @@ export default async function App() {
 				<h1 className="text-3xl font-semibold">Download Fresh Cap</h1>
 				{installers.length ? (
 					<ul className="mt-6 space-y-3">
-						{installers.map(({ platform, label }) => (
+						{installers.map(({ platform, label, href }) => (
 							<li key={platform}>
-								<a
-									href={`/download/${platform}`}
-									className="text-blue-11 underline"
-								>
+								<a href={href} className="text-blue-11 underline">
 									{label}
 								</a>
 							</li>

@@ -6,7 +6,6 @@ type PublicEnvContext = {
 	webUrl: string;
 	googleAuthAvailable: boolean;
 	googleOneTapClientId: string | null;
-	samlAuthAvailable?: boolean;
 	workosAuthAvailable: boolean;
 	oidcAuthAvailable: boolean;
 	oidcName: string;
