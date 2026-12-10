@@ -39,8 +39,8 @@ version, with a `-preview.N` suffix. For example, after upstream publishes
 later review builds of that version.
 
 The workflow publishes review builds as GitHub prereleases and prepares
-stable builds as drafts. Both include macOS Apple Silicon and Intel disk
-images, a Windows x64 installer, checksums, and an `images.json` manifest
+stable builds as drafts. Both include a macOS disk image for Apple Silicon,
+a Windows x64 installer, checksums, and an `images.json` manifest
 that pins the web and media-server images in GHCR. The workflow also uploads
 `deployment-manifest` as a run artifact once both images are ready, so
 deployment testing can start while the desktop jobs finish. Set both GHCR
