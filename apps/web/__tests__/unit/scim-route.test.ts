@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
-import { GET, PATCH, POST } from "@/app/api/scim/v2/[...route]/route";
+import { DELETE, GET, PATCH, POST } from "@/app/api/scim/v2/[...route]/route";
 
 const fixture = vi.hoisted(() => ({
 	enabled: true,
@@ -8,6 +8,7 @@ const fixture = vi.hoisted(() => ({
 	list: vi.fn(),
 	create: vi.fn(),
 	update: vi.fn(),
+	remove: vi.fn(),
 	workspaces: vi.fn(),
 }));
 vi.mock("@/lib/server", async () => {
@@ -54,6 +55,7 @@ vi.mock("@/lib/sso/directory-sync", () => ({
 	listNativeDirectoryUsers: fixture.list,
 	createNativeDirectoryUser: fixture.create,
 	updateNativeDirectoryUser: fixture.update,
+	deleteNativeDirectoryUser: fixture.remove,
 	getNativeDirectoryUser: vi.fn(),
 }));
 
@@ -73,6 +75,8 @@ beforeEach(() => {
 	fixture.list.mockResolvedValue({ total: 1, results: [user] });
 	fixture.create.mockResolvedValue(user);
 	fixture.update.mockResolvedValue({ ...user, active: false });
+	fixture.remove.mockReset();
+	fixture.remove.mockResolvedValue(undefined);
 });
 
 function request(path: string, method: string, token: string, body?: unknown) {
@@ -91,6 +95,105 @@ it("rejects unauthorized and unconfigured requests before reading the directory"
 	fixture.enabled = false;
 	expect((await GET(request("Users", "GET", fixture.token))).status).toBe(404);
 	expect(fixture.list).not.toHaveBeenCalled();
+});
+
+it("advertises the User schema to authenticated provisioning clients", async () => {
+	const userSchema = "urn:ietf:params:scim:schemas:core:2.0:User";
+	expect((await GET(request("Schemas", "GET", "wrong-token"))).status).toBe(
+		401,
+	);
+	const list = await GET(request("Schemas", "GET", fixture.token));
+	expect(list.status).toBe(200);
+	expect(list.headers.get("content-type")).toContain("application/scim+json");
+	expect(await list.json()).toMatchObject({
+		totalResults: 1,
+		Resources: [
+			{
+				id: userSchema,
+				attributes: expect.arrayContaining([
+					{
+						name: "userName",
+						type: "string",
+						required: true,
+						multiValued: false,
+						description: "The user's primary email address",
+						caseExact: false,
+						mutability: "immutable",
+						returned: "default",
+						uniqueness: "server",
+					},
+					expect.objectContaining({
+						name: "active",
+						type: "boolean",
+						mutability: "readWrite",
+					}),
+					expect.objectContaining({ name: "emails", mutability: "readOnly" }),
+				]),
+			},
+		],
+	});
+	const schema = await GET(
+		request(`Schemas/${encodeURIComponent(userSchema)}`, "GET", fixture.token),
+	);
+	expect(schema.status).toBe(200);
+	expect(await schema.json()).toMatchObject({ id: userSchema });
+	expect(
+		(await GET(request("Schemas/other", "GET", fixture.token))).status,
+	).toBe(404);
+});
+
+it("applies separate given and family name patches together", async () => {
+	const response = await PATCH(
+		request(`Users/${user.id}`, "PATCH", fixture.token, {
+			Operations: [
+				{ op: "replace", path: "name.givenName", value: "Ada" },
+				{
+					op: "replace",
+					path: "urn:ietf:params:scim:schemas:core:2.0:User:name.familyName",
+					value: "Lovelace",
+				},
+			],
+		}),
+	);
+	expect(response.status).toBe(200);
+	expect(fixture.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ organizationId: "org-1" }),
+		user.id,
+		expect.objectContaining({ firstName: "Ada", lastName: "Lovelace" }),
+	);
+});
+
+it("deprovisions a directory user only with the authenticated workspace's token", async () => {
+	const path = `Users/${user.id}?organizationId=another`;
+	expect((await DELETE(request(path, "DELETE", "wrong-token"))).status).toBe(
+		401,
+	);
+	expect(fixture.remove).not.toHaveBeenCalled();
+	const response = await DELETE(request(path, "DELETE", fixture.token));
+	expect(response.status).toBe(204);
+	expect(await response.text()).toBe("");
+	expect(fixture.remove).toHaveBeenCalledExactlyOnceWith(
+		{ organizationId: "org-1", domains: "example.com" },
+		user.id,
+	);
+});
+
+it("keeps directory deletion protection errors in the SCIM response", async () => {
+	const { NativeDirectoryError } = await import("@/lib/sso/directory-sync");
+	fixture.remove.mockRejectedValueOnce(
+		new NativeDirectoryError(
+			409,
+			"The workspace owner cannot be deprovisioned.",
+		),
+	);
+	const response = await DELETE(
+		request(`Users/${user.id}`, "DELETE", fixture.token),
+	);
+	expect(response.status).toBe(409);
+	expect(await response.json()).toMatchObject({
+		status: "409",
+		detail: "The workspace owner cannot be deprovisioned.",
+	});
 });
 
 it("derives workspace scope from the server configuration", async () => {

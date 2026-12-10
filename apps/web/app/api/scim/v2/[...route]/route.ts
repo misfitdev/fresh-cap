@@ -12,6 +12,7 @@ import { z } from "zod";
 import { apiToHandler } from "@/lib/server";
 import {
 	createNativeDirectoryUser,
+	deleteNativeDirectoryUser,
 	getNativeDirectoryUser,
 	listNativeDirectoryUsers,
 	NativeDirectoryError,
@@ -25,6 +26,90 @@ import {
 
 const protocol = "urn:ietf:params:scim:api:messages:2.0:";
 const userSchema = "urn:ietf:params:scim:schemas:core:2.0:User";
+const userSchemaDefinition = {
+	schemas: ["urn:ietf:params:scim:schemas:core:2.0:Schema"],
+	id: userSchema,
+	name: "User",
+	description: "Fresh Cap workspace user",
+	attributes: [
+		{
+			name: "userName",
+			type: "string",
+			description: "The user's primary email address",
+			multiValued: false,
+			required: true,
+			caseExact: false,
+			mutability: "immutable",
+			returned: "default",
+			uniqueness: "server",
+		},
+		{
+			name: "name",
+			type: "complex",
+			multiValued: false,
+			required: false,
+			mutability: "readWrite",
+			returned: "default",
+			subAttributes: [
+				{
+					name: "givenName",
+					type: "string",
+					multiValued: false,
+					required: false,
+					mutability: "readWrite",
+					returned: "default",
+				},
+				{
+					name: "familyName",
+					type: "string",
+					multiValued: false,
+					required: false,
+					mutability: "readWrite",
+					returned: "default",
+				},
+			],
+		},
+		{
+			name: "active",
+			type: "boolean",
+			description: "Whether the user can access the workspace",
+			multiValued: false,
+			required: false,
+			mutability: "readWrite",
+			returned: "default",
+		},
+		{
+			name: "emails",
+			type: "complex",
+			multiValued: true,
+			required: false,
+			mutability: "readOnly",
+			returned: "default",
+			subAttributes: [
+				{
+					name: "value",
+					type: "string",
+					multiValued: false,
+					required: false,
+					mutability: "readOnly",
+					returned: "default",
+				},
+				{
+					name: "primary",
+					type: "boolean",
+					multiValued: false,
+					required: false,
+					mutability: "readOnly",
+					returned: "default",
+				},
+			],
+		},
+	],
+	meta: {
+		resourceType: "Schema",
+		location: `/api/scim/v2/Schemas/${userSchema}`,
+	},
+};
 const id = HttpApiSchema.param("id", Schema.String);
 const update = z.object({
 	userName: z.string().email().max(255).optional(),
@@ -141,8 +226,13 @@ function positiveInt(
 
 function readUpdates(payload: unknown) {
 	let fields: Record<string, unknown> = {};
+	const schemaPrefix = `${userSchema.toLowerCase()}:`;
 	for (const operation of patch.parse(payload).Operations) {
-		switch (operation.path?.toLowerCase()) {
+		const attributePath = operation.path?.toLowerCase();
+		const path = attributePath?.startsWith(schemaPrefix)
+			? attributePath.slice(schemaPrefix.length)
+			: attributePath;
+		switch (path) {
 			case undefined:
 				fields = { ...fields, ...update.parse(operation.value) };
 				break;
@@ -155,6 +245,15 @@ function readUpdates(payload: unknown) {
 			case "name":
 				fields.name = operation.value;
 				break;
+			case "name.givenname":
+			case "name.familyname": {
+				const field = path === "name.givenname" ? "givenName" : "familyName";
+				fields.name = {
+					...update.shape.name.parse(fields.name),
+					[field]: operation.value,
+				};
+				break;
+			}
 			default:
 				throw new NativeDirectoryError(400, "Unsupported SCIM patch path.");
 		}
@@ -167,10 +266,13 @@ class Api extends HttpApi.make("DirectoryProvisioningApi").add(
 		.add(
 			HttpApiEndpoint.get("configuration")`/api/scim/v2/ServiceProviderConfig`,
 		)
+		.add(HttpApiEndpoint.get("schemas")`/api/scim/v2/Schemas`)
+		.add(HttpApiEndpoint.get("schema")`/api/scim/v2/Schemas/${id}`)
 		.add(HttpApiEndpoint.get("list")`/api/scim/v2/Users`)
 		.add(HttpApiEndpoint.post("create")`/api/scim/v2/Users`)
 		.add(HttpApiEndpoint.get("get")`/api/scim/v2/Users/${id}`)
-		.add(HttpApiEndpoint.patch("update")`/api/scim/v2/Users/${id}`),
+		.add(HttpApiEndpoint.patch("update")`/api/scim/v2/Users/${id}`)
+		.add(HttpApiEndpoint.del("delete")`/api/scim/v2/Users/${id}`),
 ) {}
 
 const ApiLive = HttpApiBuilder.api(Api).pipe(
@@ -198,6 +300,28 @@ const ApiLive = HttpApiBuilder.api(Api).pipe(
 									},
 								],
 							}),
+						),
+					),
+				)
+				.handleRaw("schemas", () =>
+					directoryRequest(() =>
+						Effect.succeed(
+							json({
+								schemas: [`${protocol}ListResponse`],
+								totalResults: 1,
+								startIndex: 1,
+								itemsPerPage: 1,
+								Resources: [userSchemaDefinition],
+							}),
+						),
+					),
+				)
+				.handleRaw("schema", ({ path }) =>
+					directoryRequest(() =>
+						Effect.succeed(
+							path.id === userSchema
+								? json(userSchemaDefinition)
+								: failure(404, "Unknown schema."),
 						),
 					),
 				)
@@ -274,6 +398,20 @@ const ApiLive = HttpApiBuilder.api(Api).pipe(
 						}),
 					),
 				)
+				.handleRaw("delete", ({ path }) =>
+					directoryRequest((configuration) =>
+						Effect.tryPromise({
+							catch: (error) => error,
+							try: async () => {
+								await deleteNativeDirectoryUser(configuration, path.id);
+								return HttpServerResponse.empty({
+									status: 204,
+									headers: { "Cache-Control": "no-store" },
+								});
+							},
+						}),
+					),
+				)
 				.handleRaw("update", ({ path }) =>
 					directoryRequest((configuration, request) =>
 						Effect.gen(function* () {
@@ -315,3 +453,4 @@ const handler = apiToHandler(ApiLive);
 export const GET = handler;
 export const POST = handler;
 export const PATCH = handler;
+export const DELETE = handler;

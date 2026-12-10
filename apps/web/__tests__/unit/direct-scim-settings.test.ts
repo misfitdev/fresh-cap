@@ -50,8 +50,17 @@ const workspace = {
 	metadata: null,
 	configured: 0,
 };
+const configuredWorkspace = {
+	...workspace,
+	configured: 1,
+	metadata: {
+		freshCapScim: { domains: "saved.example", tokenHash: "a".repeat(64) },
+	},
+};
 
 beforeEach(() => {
+	mocks.write.mockClear();
+	mocks.revalidate.mockClear();
 	mocks.user.mockResolvedValue({
 		id: "owner",
 		activeOrganizationId: organizationId,
@@ -91,15 +100,7 @@ it("does not issue tokens to other workspace members", async () => {
 });
 
 it("requires an explicit rotation before replacing a stored token", async () => {
-	mocks.selection.mockResolvedValue([
-		{
-			...workspace,
-			configured: 1,
-			metadata: {
-				freshCapScim: { domains: "example.com", tokenHash: "a".repeat(64) },
-			},
-		},
-	]);
+	mocks.selection.mockResolvedValue([configuredWorkspace]);
 	expect(
 		await saveDirectScimSettings(organizationId, {}, form()),
 	).toHaveProperty("error");
@@ -107,4 +108,33 @@ it("requires an explicit rotation before replacing a stored token", async () => 
 	expect(
 		await saveDirectScimSettings(organizationId, {}, form("rotate")),
 	).toHaveProperty("token");
+});
+
+it("saves domains without reading or changing the token hash", async () => {
+	mocks.selection.mockResolvedValue([configuredWorkspace]);
+	const result = await saveDirectScimSettings(
+		organizationId,
+		{},
+		form("save-domains"),
+	);
+	expect(result).toEqual({ domainsSaved: true });
+	const query = new MySqlDialect().sqlToQuery(mocks.write.mock.calls[0]?.[0]);
+	expect(query.sql).toContain("'$.freshCapScim.domains'");
+	expect(query.sql).not.toContain("tokenHash");
+	expect(query.params).toEqual(["example.com"]);
+	expect(mocks.revalidate).toHaveBeenCalledOnce();
+});
+
+it("rotates the token without saving unsaved domain edits", async () => {
+	mocks.selection.mockResolvedValue([configuredWorkspace]);
+	const data = form("rotate");
+	data.delete("domains");
+	const result = await saveDirectScimSettings(organizationId, {}, data);
+	expect(result.token).toMatch(/^[\w-]{43}$/);
+	const query = new MySqlDialect().sqlToQuery(mocks.write.mock.calls[0]?.[0]);
+	expect(query.sql).toContain("'$.freshCapScim.tokenHash'");
+	expect(query.sql).not.toContain("domains");
+	expect(query.params).toEqual([
+		createHash("sha256").update(`Bearer ${result.token}`).digest("hex"),
+	]);
 });

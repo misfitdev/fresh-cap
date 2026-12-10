@@ -900,35 +900,86 @@ export async function createNativeDirectoryUser(
 	return getNativeDirectoryUser(organizationId, id);
 }
 
-export async function updateNativeDirectoryUser(
+export async function deleteNativeDirectoryUser(
+	configuration: NativeDirectoryConfiguration,
+	id: string,
+) {
+	const { organizationId } = configuration;
+	await db().transaction(async (tx) => {
+		const { organization, link } = await lockNativeDirectoryUser(
+			tx,
+			organizationId,
+			id,
+		);
+		await deactivateNativeDirectoryLink(
+			tx,
+			configuration,
+			organization.ownerId,
+			link,
+		);
+		await tx
+			.delete(directoryUsers)
+			.where(
+				and(nativeDirectoryScope(organizationId), eq(directoryUsers.id, id)),
+			);
+	});
+}
+
+async function lockNativeDirectoryUser(
+	tx: Transaction,
+	organizationId: Organisation.OrganisationId,
+	id: string,
+) {
+	const organization = await lockOrganization(tx, organizationId, null);
+	const [link] = await tx
+		.select()
+		.from(directoryUsers)
+		.where(and(nativeDirectoryScope(organizationId), eq(directoryUsers.id, id)))
+		.limit(1)
+		.for("update");
+	if (!link) throw new NativeDirectoryError(404, "Directory user not found.");
+	return { organization, link };
+}
+
+async function deactivateNativeDirectoryLink(
+	tx: Transaction,
 	{ organizationId, domains }: NativeDirectoryConfiguration,
+	ownerId: User.UserId,
+	link: DirectoryLink,
+) {
+	if (link.userId === ownerId)
+		throw new NativeDirectoryError(
+			409,
+			"The workspace owner cannot be deprovisioned.",
+		);
+	await deprovisionDirectoryMember(
+		tx,
+		organizationId,
+		ownerId,
+		link.id,
+		[NATIVE_DIRECTORY_ID],
+		(email) => isEmailAllowedForSignup(email, domains),
+	);
+}
+
+export async function updateNativeDirectoryUser(
+	configuration: NativeDirectoryConfiguration,
 	id: string,
 	input: NativeDirectoryUpdate,
 ) {
+	const { organizationId, domains } = configuration;
 	await db().transaction(async (tx) => {
-		const organization = await lockOrganization(tx, organizationId, null);
-		const [link] = await tx
-			.select()
-			.from(directoryUsers)
-			.where(
-				and(nativeDirectoryScope(organizationId), eq(directoryUsers.id, id)),
-			)
-			.limit(1)
-			.for("update");
-		if (!link) throw new NativeDirectoryError(404, "Directory user not found.");
+		const { organization, link } = await lockNativeDirectoryUser(
+			tx,
+			organizationId,
+			id,
+		);
 		if (input.active === false && link.active) {
-			if (link.userId === organization.ownerId)
-				throw new NativeDirectoryError(
-					409,
-					"The workspace owner cannot be deprovisioned.",
-				);
-			await deprovisionDirectoryMember(
+			await deactivateNativeDirectoryLink(
 				tx,
-				organizationId,
+				configuration,
 				organization.ownerId,
-				id,
-				[NATIVE_DIRECTORY_ID],
-				(email) => isEmailAllowedForSignup(email, domains),
+				link,
 			);
 		} else if (input.active && !link.active) {
 			if (
