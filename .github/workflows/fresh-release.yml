@@ -26,8 +26,6 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/fresh-release-guard
-        with:
-          allow-build-tag: "true"
 
       - name: Validate release version
         id: version
@@ -35,7 +33,7 @@ jobs:
           REQUESTED_VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${REQUESTED_VERSION#fresh-build/}"
+          VERSION="$REQUESTED_VERSION"
           bash scripts/ci/check-fresh-release-version.sh "$VERSION"
           tag="fresh-v$VERSION"
           if gh release view "$tag" > /dev/null 2>&1 ||
@@ -107,7 +105,7 @@ jobs:
   desktop:
     needs: preflight
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     permissions:
       contents: read
     strategy:
@@ -115,14 +113,17 @@ jobs:
       matrix:
         include:
           - runner: macos-15
+            timeout_minutes: 120
             target: aarch64-apple-darwin
             bundles: app,dmg
             asset: Fresh-Cap-macOS-arm64.dmg
           - runner: macos-15-intel
+            timeout_minutes: 180
             target: x86_64-apple-darwin
             bundles: app,dmg
             asset: Fresh-Cap-macOS-x64.dmg
           - runner: windows-2022
+            timeout_minutes: 120
             target: x86_64-pc-windows-msvc
             bundles: nsis
             asset: Fresh-Cap-Windows-x64.exe
@@ -142,6 +143,8 @@ jobs:
           targets: ${{ matrix.target }}
 
       - uses: ./.github/actions/setup-js
+        with:
+          save-cache: "true"
 
       - uses: ./.github/actions/setup-rust-cache
         with:
@@ -221,8 +224,6 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/fresh-release-guard
-        with:
-          allow-build-tag: "true"
 
       - name: Verify the upstream release is still published
         if: "!contains(needs.preflight.outputs.version, '-preview.')"
