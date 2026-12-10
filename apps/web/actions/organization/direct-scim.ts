@@ -14,7 +14,7 @@ import {
 	nativeDirectoryWorkspace,
 } from "@/lib/sso/native-directory-config";
 
-type State = { token?: string; error?: string };
+type State = { token?: string; domainsSaved?: boolean; error?: string };
 
 export async function saveDirectScimSettings(
 	organizationId: Organisation.OrganisationId,
@@ -33,12 +33,23 @@ export async function saveDirectScimSettings(
 		return forbidden;
 	}
 
+	const intent = form.get("intent");
+	if (
+		intent !== "generate" &&
+		intent !== "rotate" &&
+		intent !== "save-domains"
+	) {
+		return { error: "Choose a SCIM settings action." };
+	}
 	const source = form.get("domains");
 	const domains =
 		typeof source === "string" && source.length <= 2048
 			? source.split(",").map(normalizeSsoDomain)
 			: [];
-	if (!domains.length || domains.some((domain) => !domain)) {
+	if (
+		intent !== "rotate" &&
+		(!domains.length || domains.some((domain) => !domain))
+	) {
 		return {
 			error: "Enter one or more valid email domains separated by commas.",
 		};
@@ -49,27 +60,39 @@ export async function saveDirectScimSettings(
 		if (workspace?.id !== organizationId || workspace.ownerId !== user.id) {
 			return forbidden;
 		}
-		if (Boolean(workspace.settings) !== (form.get("intent") === "rotate")) {
+		if (Boolean(workspace.settings) !== (intent !== "generate")) {
 			return {
 				error: "SCIM settings changed. Reload this page and try again.",
 			};
 		}
+		const metadata = sql`COALESCE(${organizations.metadata}, JSON_OBJECT())`;
+		const allowedDomains = [...new Set(domains)].join(",");
+		if (intent === "save-domains") {
+			await tx
+				.update(organizations)
+				.set({
+					metadata: sql`JSON_SET(${metadata}, '$.freshCapScim.domains', ${allowedDomains})`,
+				})
+				.where(eq(organizations.id, organizationId));
+			return { domainsSaved: true };
+		}
+
 		const token = randomBytes(32).toString("base64url");
-		const settings = {
-			domains: [...new Set(domains)].join(","),
-			tokenHash: directoryAuthorizationDigest(`Bearer ${token}`).toString(
-				"hex",
-			),
-		};
+		const tokenHash = directoryAuthorizationDigest(`Bearer ${token}`).toString(
+			"hex",
+		);
 		await tx
 			.update(organizations)
 			.set({
-				metadata: sql`JSON_SET(COALESCE(${organizations.metadata}, JSON_OBJECT()), '$.freshCapScim', CAST(${JSON.stringify(settings)} AS JSON))`,
+				metadata:
+					intent === "rotate"
+						? sql`JSON_SET(${metadata}, '$.freshCapScim.tokenHash', ${tokenHash})`
+						: sql`JSON_SET(${metadata}, '$.freshCapScim', CAST(${JSON.stringify({ domains: allowedDomains, tokenHash })} AS JSON))`,
 			})
 			.where(eq(organizations.id, organizationId));
 		return { token };
 	});
-	if ("token" in result)
+	if ("token" in result || "domainsSaved" in result)
 		revalidatePath("/dashboard/settings/organization/security");
 	return result;
 }
