@@ -201,10 +201,11 @@ organization. There is no billing check on this sign-in path.
 
 A single organization can accept SCIM user provisioning. As the workspace
 owner, go to **Organization settings → Security → SCIM directory provisioning**,
-enter the allowed email domains and click **Generate token**. Copy the token
-before leaving the page. Enter it as the bearer token in your provisioning client
-and use the displayed endpoint ending in `/api/scim/v2`. Rotating the token
-invalidates the previous one.
+enter the allowed email domains and click **Generate token**. Use **Copy token**
+before leaving the page and enter it as the bearer token in your provisioning
+client. Use **Copy endpoint** for the URL ending in `/api/scim/v2`. Use **Save
+domains** for later changes. **Rotate token** invalidates the old token after
+confirmation, so update your provisioning client with the replacement.
 
 Existing server-managed configurations still use these environment variables:
 
@@ -214,8 +215,11 @@ SCIM_ORGANIZATION_ID=your-workspace-id
 SCIM_EMAIL_DOMAINS=example.com
 ```
 
-The endpoint supports listing, creating, activating, and deactivating users
-through SCIM PATCH. Provision the user before their first direct SAML login.
+The endpoint supports authenticated User schema discovery at `/Schemas`, along
+with user creation and updates. SCIM PATCH can suspend and reactivate a user.
+SCIM DELETE deprovisions the workspace member and removes the directory resource.
+Map the primary email to `userName`, first name to `name.givenName`, and last name to
+`name.familyName`. Provision the user before their first direct SAML login.
 The organization owner cannot be deprovisioned through SCIM.
 
 ## Email Configuration
