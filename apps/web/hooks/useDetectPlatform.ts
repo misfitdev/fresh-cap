@@ -4,7 +4,14 @@ export interface PlatformInfo {
 	platform: string | null;
 	isIntel: boolean;
 	isIOS: boolean;
+	macArchitecture: "arm64" | "x64" | null;
 }
+
+type NavigatorWithClientHints = Navigator & {
+	userAgentData?: {
+		getHighEntropyValues?(hints: string[]): Promise<{ architecture?: string }>;
+	};
+};
 
 // iPadOS Safari sends a desktop Mac user agent, so touch points are the only
 // way to tell an iPad from a Mac.
@@ -39,7 +46,8 @@ function detectArchFromWebGL(): boolean | null {
 
 export const useDetectPlatform = (): PlatformInfo => {
 	const [platform, setPlatform] = useState<string | null>(null);
-	const [isIntel, setIsIntel] = useState(false);
+	const [macArchitecture, setMacArchitecture] =
+		useState<PlatformInfo["macArchitecture"]>(null);
 	const [isIOS, setIsIOS] = useState(false);
 
 	useEffect(() => {
@@ -77,34 +85,41 @@ export const useDetectPlatform = (): PlatformInfo => {
 				return;
 			}
 
-			if (
-				"userAgentData" in navigator &&
-				(navigator as any).userAgentData?.getHighEntropyValues
-			) {
+			const clientHints = (navigator as NavigatorWithClientHints).userAgentData;
+			if (clientHints?.getHighEntropyValues) {
 				try {
-					const uaData = await (
-						navigator as any
-					).userAgentData.getHighEntropyValues(["architecture"]);
+					const uaData = await clientHints.getHighEntropyValues([
+						"architecture",
+					]);
 					if (!isMounted) return;
 					const arch = (uaData.architecture ?? "").toLowerCase();
-					if (isMounted) setIsIntel(arch !== "arm" && arch !== "arm64");
-					return;
+					if (
+						arch === "arm" ||
+						arch === "arm64" ||
+						arch === "x86" ||
+						arch === "x64"
+					) {
+						setMacArchitecture(arch.startsWith("arm") ? "arm64" : "x64");
+						return;
+					}
 				} catch {}
 			}
 
 			const webGLResult = detectArchFromWebGL();
-			if (webGLResult !== null) {
-				if (isMounted) setIsIntel(webGLResult);
-				return;
+			if (isMounted && webGLResult !== null) {
+				setMacArchitecture(webGLResult ? "x64" : "arm64");
 			}
-
-			if (isMounted) setIsIntel(false);
 		};
-		detect();
+		void detect();
 		return () => {
 			isMounted = false;
 		};
 	}, []);
 
-	return { platform, isIntel, isIOS };
+	return {
+		platform,
+		isIntel: macArchitecture === "x64",
+		isIOS,
+		macArchitecture,
+	};
 };
