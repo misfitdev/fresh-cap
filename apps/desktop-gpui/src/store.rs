@@ -228,14 +228,15 @@ pub fn app_data_dir() -> PathBuf {
     #[cfg(target_os = "macos")]
     {
         PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
-            .join("Library/Application Support/so.cap.desktop")
+            .join("Library/Application Support")
+            .join(APP_DATA_ID)
     }
     #[cfg(target_os = "windows")]
     {
         std::env::var_os("APPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("so.cap.desktop")
+            .join(APP_DATA_ID)
     }
     #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
     {
@@ -245,7 +246,7 @@ pub fn app_data_dir() -> PathBuf {
                 PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| ".".into()))
                     .join(".local/share")
             });
-        base.join("so.cap.desktop")
+        base.join(APP_DATA_ID)
     }
 }
 
@@ -1139,6 +1140,17 @@ pub fn excluded_windows_to_json(windows: &[WindowExclusion]) -> Value {
 /// `https://cap.so` -- `default_server_url()` in `general_settings.rs`, which
 /// is also what `clientEnv.VITE_SERVER_URL` resolves to in a release build.
 pub const DEFAULT_SERVER_URL: &str = "https://cap.so";
+pub const FRESH_RELEASE: bool = option_env!("CAP_FRESH_RELEASE").is_some();
+pub const APP_DATA_ID: &str = if FRESH_RELEASE {
+    "dev.misfitdev.fresh-cap"
+} else {
+    "so.cap.desktop"
+};
+pub const PROFILE_DEFAULT_SERVER_URL: &str = if FRESH_RELEASE {
+    "http://localhost:3000"
+} else {
+    DEFAULT_SERVER_URL
+};
 
 /// `DEFAULT_FILENAME_TEMPLATE` in `src-tauri/src/recording.rs`, spelled the
 /// same way `general.tsx` spells it.
@@ -1792,7 +1804,7 @@ impl GeneralSettings {
                 .unwrap_or_else(default_excluded_windows),
             update_channel: enum_at(general, "updateChannel"),
             update_download_policy: enum_at(general, "updateDownloadPolicy"),
-            server_url: string_at(general, "serverUrl", DEFAULT_SERVER_URL),
+            server_url: string_at(general, "serverUrl", PROFILE_DEFAULT_SERVER_URL),
             enable_telemetry: bool_at(general, "enableTelemetry", true),
             editor_preview_quality: EditorPreviewQuality::from_general(general),
             editor_preview_speed: general

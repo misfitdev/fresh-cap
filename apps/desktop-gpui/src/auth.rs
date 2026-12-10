@@ -101,7 +101,7 @@ pub enum SignInWaitError {
 /// both down.
 pub fn begin_sign_in() -> Result<SignInSession, String> {
     let server = server_url();
-    let local_only = should_use_local_server_session(&server);
+    let local_only = store::FRESH_RELEASE || should_use_local_server_session(&server);
     let id = NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed);
     let callback = Arc::new(CallbackControl::default());
     let state = new_sign_in_state()?;
@@ -112,6 +112,7 @@ pub fn begin_sign_in() -> Result<SignInSession, String> {
     let custom_server = (!has_same_origin(&server, DEFAULT_SERVER_URL)).then(|| server.clone());
     let local = match start_local_callback(callback.clone(), state.clone()) {
         Ok(local) => Some(local),
+        Err(error) if store::FRESH_RELEASE => return Err(error.to_string()),
         Err(error) => {
             tracing::warn!(
                 "sign-in loopback server unavailable, using the deep link only: {error}"
@@ -268,7 +269,7 @@ pub fn server_url() -> String {
 
 fn normalize_server_url(url: &str) -> String {
     if url.trim().is_empty() {
-        DEFAULT_SERVER_URL.to_string()
+        store::PROFILE_DEFAULT_SERVER_URL.to_string()
     } else {
         url.trim_end_matches('/').to_string()
     }
