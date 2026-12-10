@@ -102,6 +102,30 @@ jobs:
           path: ${{ matrix.name }}.image
           if-no-files-found: error
 
+  deployment-manifest:
+    needs: [preflight, containers]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: image-*
+          merge-multiple: true
+
+      - name: Record deployable image digests
+        run: |
+          web="$(cat web.image)"
+          media="$(cat media-server.image)"
+          jq -n --arg version "$VERSION" --arg commit "$GITHUB_SHA" --arg web "$web" --arg media_server "$media" \
+            '{version: $version, commit: $commit, web: $web, media_server: $media_server}' > images.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deployment-manifest
+          path: images.json
+          if-no-files-found: error
+
   desktop:
     needs: preflight
     runs-on: ${{ matrix.runner }}
@@ -146,10 +170,19 @@ jobs:
         with:
           save-cache: "true"
 
+      - name: Select preview build profile
+        if: contains(needs.preflight.outputs.version, '-preview.')
+        shell: bash
+        run: |
+          {
+            echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=8"
+            echo "CARGO_PROFILE_RELEASE_LTO=off"
+          } >> "$GITHUB_ENV"
+
       - uses: ./.github/actions/setup-rust-cache
         with:
           target: ${{ matrix.target }}
-          prefix-key: fresh-cap-release
+          prefix-key: ${{ contains(needs.preflight.outputs.version, '-preview.') && 'fresh-cap-preview' || 'fresh-cap-release' }}
           save-cache: true
           cache-on-failure: true
           workspaces: |
@@ -211,7 +244,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [preflight, containers, desktop]
+    needs: [preflight, deployment-manifest, desktop]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -233,6 +266,12 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
+          name: deployment-manifest
+          path: release
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
           path: release
           merge-multiple: true
 
@@ -247,13 +286,11 @@ jobs:
       - name: Tag verified images
         working-directory: release
         run: |
-          web="$(cat web.image)"
-          media="$(cat media-server.image)"
+          web="$(jq -er .web images.json)"
+          media="$(jq -er .media_server images.json)"
           for image in "$web" "$media"; do
             docker buildx imagetools create --prefer-index=false --tag "${image%@*}:$VERSION" "$image"
           done
-          jq -n --arg version "$VERSION" --arg commit "$GITHUB_SHA" --arg web "$web" --arg media_server "$media" \
-            '{version: $version, commit: $commit, web: $web, media_server: $media_server}' > images.json
           sha256sum Fresh-Cap-macOS-arm64.dmg Fresh-Cap-macOS-x64.dmg Fresh-Cap-Windows-x64.exe images.json > SHA256SUMS
 
       - name: Create GitHub release
