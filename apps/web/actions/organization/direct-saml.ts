@@ -14,15 +14,14 @@ export async function saveDirectSamlSettings(
 	_previous: { status: "idle" | "saved" | "error"; message?: string },
 	form: FormData,
 ): Promise<{ status: "idle" | "saved" | "error"; message?: string }> {
-	const organizationId = samlWorkspaceId();
 	const user = await getCurrentUser();
+	const organizationId = user?.activeOrganizationId;
 	const forbidden = {
 		status: "error",
 		message:
 			"Only the owner of the configured workspace can change SAML settings.",
 	} as const;
-	if (!user || !organizationId || user.activeOrganizationId !== organizationId)
-		return forbidden;
+	if (!user || !organizationId) return forbidden;
 
 	const settings = parseSamlProviderSettings({
 		entryPoint: form.get("entryPoint"),
@@ -39,6 +38,7 @@ export async function saveDirectSamlSettings(
 	}
 
 	const saved = await db().transaction(async (tx) => {
+		if ((await samlWorkspaceId(tx)) !== organizationId) return false;
 		const scope = and(
 			eq(organizations.id, organizationId),
 			eq(organizations.ownerId, user.id),

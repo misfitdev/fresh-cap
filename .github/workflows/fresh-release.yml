@@ -105,6 +105,7 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
+          build-args: ${{ matrix.name == 'web' && format('FRESH_CAP_DESKTOP_VERSION={0}', needs.preflight.outputs.version) || '' }}
           outputs: type=image,name=ghcr.io/misfitdev/fresh-cap-${{ matrix.name }},push-by-digest=true,name-canonical=true,push=true
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
