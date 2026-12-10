@@ -23,12 +23,14 @@ git rebase origin/main
 git push --force-with-lease origin fresh
 ```
 
-Request the build for a version such as `0.1.0` by tagging the rebased
-`fresh` tip:
+Use the exact version from a published [upstream Cap release](https://github.com/CapSoftware/Cap/releases).
+The rebased source must include the upstream release commit and declare that
+same desktop version. Request the build by tagging the rebased `fresh` tip:
 
 ```bash
-git tag fresh-build/0.1.0 fresh
-git push origin refs/tags/fresh-build/0.1.0
+version=0.6.3 # Use the upstream release version that matches the rebased source.
+git tag "fresh-build/$version" fresh
+git push origin "refs/tags/fresh-build/$version"
 ```
 
 The workflow creates a draft GitHub release with macOS Apple Silicon and Intel

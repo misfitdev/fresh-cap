@@ -36,10 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${REQUESTED_VERSION#fresh-build/}"
-          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::Set a Fresh Cap release version such as 0.1.0."
-            exit 1
-          fi
+          bash scripts/ci/check-fresh-release-version.sh "$VERSION"
           tag="fresh-v$VERSION"
           if gh release view "$tag" > /dev/null 2>&1 ||
             [[ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]]; then
@@ -130,7 +127,6 @@ jobs:
             bundles: nsis
             asset: Fresh-Cap-Windows-x64.exe
     env:
-      VERSION: ${{ needs.preflight.outputs.version }}
       TARGET: ${{ matrix.target }}
       RUST_TARGET_TRIPLE: ${{ matrix.target }}
       CAP_FRESH_RELEASE: "1"
@@ -167,7 +163,7 @@ jobs:
       - name: Prepare desktop build
         shell: bash
         run: |
-          node scripts/prepare-fresh-desktop-release.mjs "$VERSION"
+          node scripts/prepare-fresh-desktop-release.mjs
           printf '%s\n' "RUST_TARGET_TRIPLE=$TARGET" > .env
           bun run cap-setup
 
@@ -217,6 +213,11 @@ jobs:
       - uses: ./.github/actions/fresh-release-guard
         with:
           allow-build-tag: "true"
+
+      - name: Verify the upstream release is still published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/check-fresh-release-version.sh "$VERSION"
 
       - uses: actions/download-artifact@v4
         with:
