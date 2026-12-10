@@ -199,10 +199,14 @@ organization. There is no billing check on this sign-in path.
 
 ## Directory provisioning
 
-A single organization can accept SCIM user provisioning directly from its
-identity provider. Use the base URL `/api/scim/v2` on your Fresh Cap domain.
-Supply a randomly generated bearer token of at least 32 characters to the
-identity provider and configure the same token on the server:
+A single organization can accept SCIM user provisioning. As the workspace
+owner, go to **Organization settings → Security → SCIM directory provisioning**,
+enter the allowed email domains and click **Generate token**. Copy the token
+before leaving the page. Enter it as the bearer token in your provisioning client
+and use the displayed endpoint ending in `/api/scim/v2`. Rotating the token
+invalidates the previous one.
+
+Existing server-managed configurations still use these environment variables:
 
 ```bash
 SCIM_BEARER_TOKEN=your-random-token

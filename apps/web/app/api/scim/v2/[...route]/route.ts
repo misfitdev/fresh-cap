@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import {
 	HttpApi,
 	HttpApiBuilder,
@@ -17,9 +16,12 @@ import {
 	listNativeDirectoryUsers,
 	NativeDirectoryError,
 	type NativeDirectoryUser,
-	nativeDirectoryConfiguration,
 	updateNativeDirectoryUser,
 } from "@/lib/sso/directory-sync";
+import {
+	authenticateNativeDirectory,
+	type NativeDirectoryConfiguration,
+} from "@/lib/sso/native-directory-config";
 
 const protocol = "urn:ietf:params:scim:api:messages:2.0:";
 const userSchema = "urn:ietf:params:scim:schemas:core:2.0:User";
@@ -90,33 +92,20 @@ function userJson(user: NativeDirectoryUser) {
 	};
 }
 
-function digest(value: string) {
-	return createHash("sha256").update(value).digest();
-}
-
-type DirectoryConfiguration = NonNullable<
-	ReturnType<typeof nativeDirectoryConfiguration>
->;
-
 function directoryRequest(
 	run: (
-		configuration: DirectoryConfiguration,
+		configuration: NativeDirectoryConfiguration,
 		request: HttpServerRequest.HttpServerRequest,
 	) => Effect.Effect<HttpServerResponse.HttpServerResponse, unknown>,
 ) {
 	return Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest;
-		const configuration = nativeDirectoryConfiguration();
-		if (!configuration)
+		const configuration = yield* Effect.tryPromise(() =>
+			authenticateNativeDirectory(request.headers.authorization),
+		);
+		if (configuration === undefined)
 			return failure(404, "Directory provisioning is disabled.");
-		const provided = request.headers.authorization;
-		if (
-			!provided ||
-			!timingSafeEqual(
-				digest(provided),
-				digest(`Bearer ${configuration.token}`),
-			)
-		) {
+		if (configuration === null) {
 			return failure(401, "Invalid directory token.");
 		}
 		return yield* run(configuration, request);

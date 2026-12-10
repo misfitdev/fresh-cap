@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { GET, PATCH, POST } from "@/app/api/scim/v2/[...route]/route";
 
@@ -7,6 +8,7 @@ const fixture = vi.hoisted(() => ({
 	list: vi.fn(),
 	create: vi.fn(),
 	update: vi.fn(),
+	workspaces: vi.fn(),
 }));
 vi.mock("@/lib/server", async () => {
 	const { HttpApiBuilder, HttpServer } = await import("@effect/platform");
@@ -20,15 +22,27 @@ vi.mock("@/lib/server", async () => {
 		},
 	};
 });
-vi.mock("@/lib/sso/directory-sync", () => ({
-	nativeDirectoryConfiguration: () =>
+vi.mock("@cap/env", () => ({
+	buildEnv: { NEXT_PUBLIC_IS_CAP: "false" },
+	serverEnv: () =>
 		fixture.enabled
 			? {
-					organizationId: "org-1",
-					token: fixture.token,
-					domains: "example.com",
+					SCIM_BEARER_TOKEN: fixture.token,
+					SCIM_ORGANIZATION_ID: "org-1",
+					SCIM_EMAIL_DOMAINS: "example.com",
 				}
-			: null,
+			: {},
+}));
+vi.mock("@cap/database", () => ({
+	db: () => ({
+		select: () => ({
+			from: () => ({
+				where: () => ({ orderBy: () => ({ limit: fixture.workspaces }) }),
+			}),
+		}),
+	}),
+}));
+vi.mock("@/lib/sso/directory-sync", () => ({
 	NativeDirectoryError: class extends Error {
 		constructor(
 			readonly status: number,
@@ -55,6 +69,7 @@ const user = {
 
 beforeEach(() => {
 	fixture.enabled = true;
+	fixture.workspaces.mockResolvedValue([]);
 	fixture.list.mockResolvedValue({ total: 1, results: [user] });
 	fixture.create.mockResolvedValue(user);
 	fixture.update.mockResolvedValue({ ...user, active: false });
@@ -97,6 +112,28 @@ it("derives workspace scope from the server configuration", async () => {
 		totalResults: 1,
 		Resources: [{ userName: user.email }],
 	});
+});
+
+it("accepts a generated token only for the workspace with its current hash", async () => {
+	fixture.enabled = false;
+	const token = "newly-generated-directory-token";
+	const tokenHash = createHash("sha256")
+		.update(`Bearer ${token}`)
+		.digest("hex");
+	fixture.workspaces.mockResolvedValue([
+		{
+			id: "configured-workspace",
+			configured: 1,
+			metadata: { freshCapScim: { domains: "example.com", tokenHash } },
+		},
+		{ id: "another-workspace", configured: 0, metadata: null },
+	]);
+	expect((await GET(request("Users", "GET", fixture.token))).status).toBe(401);
+	expect((await GET(request("Users", "GET", token))).status).toBe(200);
+	expect(fixture.list).toHaveBeenCalledWith(
+		"configured-workspace",
+		expect.anything(),
+	);
 });
 
 it("provisions and deactivates users using SCIM messages", async () => {
