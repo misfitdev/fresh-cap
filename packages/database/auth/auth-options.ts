@@ -39,7 +39,6 @@ import {
 	consumeSamlLoginGrant,
 	SAML_GRANT_COOKIE,
 	SAML_PROVIDER_ID,
-	samlWorkspaceId,
 } from "./saml-login.ts";
 import {
 	provisionSsoMembership,
@@ -310,7 +309,7 @@ export const authOptions = (
 							}),
 						]
 					: []),
-				...(samlWorkspaceId()
+				...(buildEnv.NEXT_PUBLIC_IS_CAP !== "true"
 					? [
 							CredentialsProvider({
 								id: SAML_PROVIDER_ID,

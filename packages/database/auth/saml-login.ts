@@ -1,7 +1,7 @@
 import { createHash, randomBytes, X509Certificate } from "node:crypto";
 import { serverEnv } from "@cap/env";
 import { Organisation, User } from "@cap/web-domain";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../index.ts";
 import { organizationMembers, organizations, users } from "../schema.ts";
 import { consumeChallenge, storeChallenge } from "./auth-challenges.ts";
@@ -18,10 +18,46 @@ export type SamlProviderSettings = {
 	emailAttribute: string;
 };
 
-export function samlWorkspaceId() {
+type SamlWorkspaceTransaction = Pick<ReturnType<typeof db>, "select">;
+
+async function findSamlWorkspace(transaction?: SamlWorkspaceTransaction) {
 	if (process.env.NEXT_PUBLIC_IS_CAP === "true") return null;
-	const id = serverEnv().SAML_ORGANIZATION_ID;
-	return id ? Organisation.OrganisationId.make(id) : null;
+	const database = transaction ?? db();
+	const columns = { id: organizations.id, metadata: organizations.metadata };
+	const active = isNull(organizations.tombstoneAt);
+	const pinnedId = serverEnv().SAML_ORGANIZATION_ID;
+	if (pinnedId) {
+		const [pinned] = await database
+			.select(columns)
+			.from(organizations)
+			.where(
+				and(
+					active,
+					eq(organizations.id, Organisation.OrganisationId.make(pinnedId)),
+				),
+			)
+			.limit(1);
+		return pinned ?? null;
+	}
+
+	const hasProvider = sql<number>`COALESCE(JSON_CONTAINS_PATH(${organizations.metadata}, 'one', '$.freshCapSaml'), 0)`;
+	const candidates = database
+		.select({ ...columns, hasProvider })
+		.from(organizations)
+		.where(active)
+		.orderBy(desc(hasProvider))
+		.limit(2);
+	const [first, second] = transaction
+		? await candidates.for("update")
+		: await candidates;
+	if (!first || (second && (!first.hasProvider || second.hasProvider))) {
+		return null;
+	}
+	return first;
+}
+
+export async function samlWorkspaceId(transaction?: SamlWorkspaceTransaction) {
+	return (await findSamlWorkspace(transaction))?.id ?? null;
 }
 
 export function parseSamlProviderSettings(
@@ -77,27 +113,9 @@ export function samlOrigin() {
 	return origin?.protocol === "https:" ? origin.origin : null;
 }
 
-export async function getSamlProviderSettings(
-	organizationId: Organisation.OrganisationId,
-) {
-	if (organizationId !== samlWorkspaceId()) return null;
-	const [row] = await db()
-		.select({ metadata: organizations.metadata })
-		.from(organizations)
-		.where(
-			and(
-				eq(organizations.id, organizationId),
-				isNull(organizations.tombstoneAt),
-			),
-		)
-		.limit(1);
-	if (!row) return null;
-	if (
-		row.metadata &&
-		typeof row.metadata === "object" &&
-		"freshCapSaml" in row.metadata
-	) {
-		return parseSamlProviderSettings(row.metadata.freshCapSaml);
+function readSamlProviderSettings(metadata: unknown) {
+	if (metadata && typeof metadata === "object" && "freshCapSaml" in metadata) {
+		return parseSamlProviderSettings(metadata.freshCapSaml);
 	}
 	const env = serverEnv();
 	return parseSamlProviderSettings({
@@ -108,12 +126,24 @@ export async function getSamlProviderSettings(
 	});
 }
 
+export async function getSamlProviderSettings(
+	organizationId: Organisation.OrganisationId,
+) {
+	const workspace = await findSamlWorkspace();
+	return workspace?.id === organizationId
+		? readSamlProviderSettings(workspace.metadata)
+		: null;
+}
+
 export async function samlConfiguration() {
-	const organizationId = samlWorkspaceId();
-	const origin = organizationId ? samlOrigin() : null;
-	if (!organizationId || !origin) return null;
-	const settings = await getSamlProviderSettings(organizationId);
-	return settings ? { ...settings, origin, organizationId } : null;
+	const workspace = await findSamlWorkspace();
+	if (!workspace) return null;
+	const origin = samlOrigin();
+	if (!origin) return null;
+	const settings = readSamlProviderSettings(workspace.metadata);
+	return settings
+		? { ...settings, origin, organizationId: workspace.id }
+		: null;
 }
 
 function grantChallenge(

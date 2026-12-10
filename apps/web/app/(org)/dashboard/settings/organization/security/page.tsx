@@ -42,7 +42,8 @@ export default async function OrganizationSecurityPage({
 	if (!user) redirect("/auth/signin");
 	if (!user.activeOrganizationId) redirect("/dashboard/caps");
 	if (buildEnv.NEXT_PUBLIC_IS_CAP !== "true") {
-		const allowedWorkspace = samlWorkspaceId() === user.activeOrganizationId;
+		const allowedWorkspace =
+			(await samlWorkspaceId()) === user.activeOrganizationId;
 		const [access, saml] = await Promise.all([
 			getOrganizationAccess(user.id, user.activeOrganizationId),
 			allowedWorkspace
@@ -65,7 +66,7 @@ export default async function OrganizationSecurityPage({
 								? "SAML sign-in is enabled for this workspace."
 								: allowedWorkspace
 									? "The workspace owner can connect an identity provider."
-									: "Select this workspace with SAML_ORGANIZATION_ID on your Fresh Cap server to allow configuration."
+									: "Direct SAML is available for the only workspace on a new server or for the workspace that already has SAML configured."
 						}
 					>
 						{canConfigure && (

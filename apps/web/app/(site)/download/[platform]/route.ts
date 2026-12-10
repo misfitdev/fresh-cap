@@ -1,6 +1,9 @@
 import { buildEnv } from "@cap/env";
 import { type NextRequest, NextResponse } from "next/server";
-import { serveSelfHostedInstaller } from "@/lib/self-hosted-downloads";
+import {
+	pinnedFreshCapInstallers,
+	serveSelfHostedInstaller,
+} from "@/lib/self-hosted-downloads";
 import { getGitHubReleases, type ReleaseDownloadKey } from "@/utils/releases";
 
 export const runtime = "nodejs";
@@ -164,6 +167,15 @@ export async function GET(
 	}
 
 	if (buildEnv.NEXT_PUBLIC_IS_CAP !== "true") {
+		const pinned = pinnedFreshCapInstallers();
+		if (pinned) {
+			const installer = pinned.find(
+				({ platform }) => platform === download.fallback,
+			);
+			return NextResponse.redirect(
+				installer?.href ?? new URL("/download", request.url),
+			);
+		}
 		return serveSelfHostedInstaller(download.fallback);
 	}
 

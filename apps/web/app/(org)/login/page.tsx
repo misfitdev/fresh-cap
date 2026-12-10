@@ -1,3 +1,4 @@
+import { samlConfiguration } from "@cap/database/auth/saml-login";
 import { getCurrentUser } from "@cap/database/auth/session";
 import { serverEnv } from "@cap/env";
 import { faArrowLeft } from "@fortawesome/free-solid-svg-icons/faArrowLeft";
@@ -60,7 +61,7 @@ export default async function LoginPage(props: {
 					Home
 				</Link>
 			</div>
-			<LoginForm />
+			<LoginForm samlAuthAvailable={Boolean(await samlConfiguration())} />
 		</div>
 	);
 }

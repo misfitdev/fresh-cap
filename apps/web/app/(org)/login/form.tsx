@@ -58,7 +58,11 @@ const passkeySignInErrors: Record<
 	failed: "Could not sign in with a passkey. Try again.",
 };
 
-export function LoginForm() {
+export function LoginForm({
+	samlAuthAvailable,
+}: {
+	samlAuthAvailable: boolean;
+}) {
 	const searchParams = useSearchParams();
 	const router = useRouter();
 	const next = searchParams?.get("next");
@@ -100,15 +104,11 @@ export function LoginForm() {
 	const publicEnv = usePublicEnv();
 	const samlCompletion = searchParams?.get("saml") === "1";
 	useEffect(() => {
-		if (
-			!publicEnv.samlAuthAvailable ||
-			!samlCompletion ||
-			samlCompletionStarted.current
-		)
+		if (!samlAuthAvailable || !samlCompletion || samlCompletionStarted.current)
 			return;
 		samlCompletionStarted.current = true;
 		void signIn("saml", { callbackUrl: getNextPath() ?? "/dashboard" });
-	}, [getNextPath, publicEnv.samlAuthAvailable, samlCompletion]);
+	}, [getNextPath, samlAuthAvailable, samlCompletion]);
 	const handleGoogleOneTapCredential = useCallback(
 		(credential: string) => {
 			void signInWithGoogleOneTap({
@@ -599,6 +599,7 @@ export function LoginForm() {
 											handleGoogleSignIn={handleGoogleSignIn}
 											handleOidcSignIn={handleOidcSignIn}
 											handleSamlSignIn={handleSamlSignIn}
+											samlAuthAvailable={samlAuthAvailable}
 											passkeySupported={passkeySupported}
 											passkeyLoading={passkeyLoading}
 											handlePasskeySignIn={handlePasskeySignIn}
@@ -704,6 +705,7 @@ const NormalLogin = ({
 	handleGoogleSignIn,
 	handleOidcSignIn,
 	handleSamlSignIn,
+	samlAuthAvailable,
 	passkeySupported,
 	passkeyLoading,
 	handlePasskeySignIn,
@@ -717,6 +719,7 @@ const NormalLogin = ({
 	handleGoogleSignIn: () => void;
 	handleOidcSignIn: () => void;
 	handleSamlSignIn: () => void;
+	samlAuthAvailable: boolean;
 	passkeySupported: boolean;
 	passkeyLoading: boolean;
 	handlePasskeySignIn: () => void;
@@ -781,7 +784,7 @@ const NormalLogin = ({
 			{(publicEnv.googleAuthAvailable ||
 				publicEnv.workosAuthAvailable ||
 				publicEnv.oidcAuthAvailable ||
-				publicEnv.samlAuthAvailable ||
+				samlAuthAvailable ||
 				passkeySupported) && (
 				<>
 					<div className="flex gap-4 items-center mt-4 mb-4">
@@ -846,7 +849,7 @@ const NormalLogin = ({
 								Login with {publicEnv.oidcName}
 							</MotionButton>
 						)}
-						{publicEnv.samlAuthAvailable && (
+						{samlAuthAvailable && (
 							<MotionButton
 								variant="gray"
 								type="button"

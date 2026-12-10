@@ -32,9 +32,11 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/public ./apps/web/public
 COPY --from=builder --chown=nextjs:nodejs /app/packages/database/migrations ./apps/web/migrations
 
+ARG FRESH_CAP_DESKTOP_VERSION
+ENV FRESH_CAP_DESKTOP_VERSION=${FRESH_CAP_DESKTOP_VERSION}
 
 USER nextjs
 
 EXPOSE 3000
 
-CMD HOSTNAME="0.0.0.0" node apps/web/server.js
+CMD ["env", "HOSTNAME=0.0.0.0", "node", "apps/web/server.js"]
