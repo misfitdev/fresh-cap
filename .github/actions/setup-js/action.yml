@@ -1,5 +1,10 @@
 name: Setup JS (Bun & Node)
 description: Sets up Bun 1.4.4 and Node with frozen dependencies and caching
+inputs:
+  save-cache:
+    description: Save the Bun download cache on the current release branch.
+    required: false
+    default: "false"
 runs:
   using: "composite"
   steps:
@@ -13,8 +18,6 @@ runs:
       with:
         bun-version: 1.4.4
 
-    # Saved from main only: a cache saved on a PR ref is invisible to every
-    # other PR and still counts against the repository cache quota.
     - name: Restore Bun packages
       id: bun-cache
       uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -41,7 +44,7 @@ runs:
         done
 
     - name: Save Bun packages
-      if: ${{ github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true' }}
+      if: ${{ (github.ref == 'refs/heads/main' || inputs.save-cache == 'true') && steps.bun-cache.outputs.cache-hit != 'true' }}
       continue-on-error: true
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
       with:
