@@ -4,10 +4,8 @@ set -euo pipefail
 release_sha="$1"
 
 if [[ "$GITHUB_REF" != refs/heads/fresh ]]; then
-  if [[ "${ALLOW_FRESH_BUILD_TAG:-false}" != true || "$GITHUB_REF" != refs/tags/fresh-build/* ]]; then
-    echo "::error::Select the fresh branch when starting a Fresh Cap release."
-    exit 1
-  fi
+  echo "::error::Select the fresh branch when starting a Fresh Cap release."
+  exit 1
 fi
 
 git fetch --no-tags origin \

@@ -6,8 +6,6 @@ name: "publish"
 # always been (Discord bot / CN dashboard).
 
 on:
-  push:
-    tags: ["fresh-build/*"]
   workflow_dispatch:
     inputs:
       fresh_version:
@@ -27,10 +25,10 @@ jobs:
       packages: write
     uses: ./.github/workflows/fresh-release.yml
     with:
-      version: ${{ inputs.fresh_version || github.ref_name }}
+      version: ${{ inputs.fresh_version }}
 
   version:
-    if: github.repository != 'misfitdev/fresh-cap' && github.event_name == 'workflow_dispatch'
+    if: github.repository != 'misfitdev/fresh-cap'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read_version.outputs.value }}
