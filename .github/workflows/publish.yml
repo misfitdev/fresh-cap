@@ -8,13 +8,27 @@ name: "publish"
 on:
   workflow_dispatch:
     inputs:
+      fresh_version:
+        description: "Fresh Cap release version (for example 0.1.0)"
+        required: false
+        type: string
       interactionId:
         description: "Discord Interaction ID"
         required: false
         type: string
 
 jobs:
+  fresh-cap:
+    if: github.repository == 'misfitdev/fresh-cap'
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/fresh-release.yml
+    with:
+      version: ${{ inputs.fresh_version }}
+
   version:
+    if: github.repository != 'misfitdev/fresh-cap'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read_version.outputs.value }}

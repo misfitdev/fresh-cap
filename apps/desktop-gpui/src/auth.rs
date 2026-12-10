@@ -148,7 +148,7 @@ fn sign_in_session(server: String, isolated: bool) -> Result<SignInSession, Stri
     let custom_server = (!has_same_origin(&server, DEFAULT_SERVER_URL)).then(|| server.clone());
     let local = sign_in_callback(
         start_local_callback(callback.clone(), state.clone()),
-        isolated,
+        isolated || store::FRESH_RELEASE,
     )?;
 
     let (deep_tx, deep_rx) = flume::bounded(8);
@@ -166,7 +166,7 @@ fn sign_in_session(server: String, isolated: bool) -> Result<SignInSession, Stri
         url: sign_in_request_url(
             &server,
             local.as_ref().map(|local| local.port),
-            isolated || should_use_local_server_session(&server),
+            isolated || store::FRESH_RELEASE || should_use_local_server_session(&server),
             &state,
         ),
         id,
@@ -319,7 +319,7 @@ pub fn server_url() -> String {
 
 pub(crate) fn normalize_server_url(url: &str) -> String {
     if url.trim().is_empty() {
-        DEFAULT_SERVER_URL.to_string()
+        store::PROFILE_DEFAULT_SERVER_URL.to_string()
     } else {
         url.trim_end_matches('/').to_string()
     }
