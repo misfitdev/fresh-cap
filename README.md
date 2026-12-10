@@ -50,6 +50,15 @@ Desktop builds upload a `desktop-inputs-<target>` artifact for each platform.
 If an installer fails after compilation succeeds, rerun its packaging job
 from the same workflow run to reuse those inputs.
 
+For web-only changes, run **Docker Build Web** on `fresh`. Supply a new
+image tag and the published desktop version to keep on the download page.
+You can keep deploying the existing media-server image.
+
+```bash
+gh workflow run docker-build-web.yml --repo misfitdev/fresh-cap --ref fresh \
+  -f tag=0.6.4-preview.3-web.1 -f fresh_desktop_version=0.6.4-preview.3
+```
+
 Fresh Cap installers use a separate app profile. Set your self-hosted server
 in **Settings → General** before signing in. Install updates manually from
 Fresh Cap releases. The macOS builds are ad-hoc signed and require Developer ID
