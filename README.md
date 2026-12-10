@@ -41,8 +41,10 @@ later review builds of that version.
 The workflow publishes review builds as GitHub prereleases and prepares
 stable builds as drafts. Both include macOS Apple Silicon and Intel disk
 images, a Windows x64 installer, checksums, and an `images.json` manifest
-that pins the web and media-server images in GHCR. Set both GHCR packages to
-public after the first build for anonymous deployment pulls.
+that pins the web and media-server images in GHCR. The workflow also uploads
+`deployment-manifest` as a run artifact once both images are ready, so
+deployment testing can start while the desktop jobs finish. Set both GHCR
+packages to public for anonymous deployment pulls.
 
 Fresh Cap installers use a separate app profile. Set your self-hosted server
 in **Settings → General** before signing in. Install updates manually from
