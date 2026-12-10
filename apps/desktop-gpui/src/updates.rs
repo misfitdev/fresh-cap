@@ -171,6 +171,10 @@ fn current_version() -> Result<Version, String> {
 }
 
 async fn available_release(channel: UpdateChannel) -> Result<Option<Release>, String> {
+    if crate::store::FRESH_RELEASE {
+        return Ok(None);
+    }
+
     let current = current_version()?;
     let stable = installer::fetch_release(UpdateChannel::Stable, &current)
         .await
