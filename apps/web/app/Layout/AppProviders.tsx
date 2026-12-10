@@ -1,4 +1,3 @@
-import { samlConfiguration } from "@cap/database/auth/saml-login";
 import { buildEnv, serverEnv } from "@cap/env";
 import { STRIPE_PLAN_IDS } from "@cap/utils";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
@@ -28,7 +27,6 @@ export async function AppProviders({ children }: PropsWithChildren) {
 						<PublicEnvContext
 							value={{
 								webUrl: buildEnv.NEXT_PUBLIC_WEB_URL,
-								samlAuthAvailable: Boolean(await samlConfiguration()),
 								workosAuthAvailable:
 									buildEnv.NEXT_PUBLIC_IS_CAP === "true" &&
 									Boolean(

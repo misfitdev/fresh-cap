@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@cap/database/auth/session", () => ({
 	getCurrentUser: mocks.getCurrentUser,
 }));
+vi.mock("@cap/database/auth/saml-login", () => ({
+	samlConfiguration: () => null,
+}));
 vi.mock("@cap/env", () => ({
 	serverEnv: () => ({ WEB_URL: "https://cap.test" }),
 }));
