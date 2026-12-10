@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       fresh_version:
-        description: "Exact version from a published stable CapSoftware/Cap release"
+        description: "Published upstream stable version or next-patch preview version"
         required: false
         type: string
       interactionId:
