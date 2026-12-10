@@ -10,7 +10,10 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { getOrganizationAccess } from "@/actions/organization/authorization";
 import { getOrganizationDirectorySync } from "@/actions/organization/directory-sync";
 import { getOrganizationSsoSettings } from "@/actions/organization/sso";
-import { nativeDirectoryConfiguration } from "@/lib/sso/directory-sync";
+import {
+	environmentDirectoryConfiguration,
+	nativeDirectoryWorkspace,
+} from "@/lib/sso/native-directory-config";
 import { KeyDoodle } from "../_components/doodles";
 import {
 	SettingsCard,
@@ -23,6 +26,7 @@ import {
 	directorySyncNotAdded,
 } from "../components/DirectorySyncCard";
 import { DirectSamlForm } from "../components/DirectSamlForm";
+import { DirectScimForm } from "../components/DirectScimForm";
 import { SignedBaaCard } from "../components/SignedBaaCard";
 import { SsoCard } from "../components/SsoCard";
 
@@ -44,17 +48,20 @@ export default async function OrganizationSecurityPage({
 	if (buildEnv.NEXT_PUBLIC_IS_CAP !== "true") {
 		const allowedWorkspace =
 			(await samlWorkspaceId()) === user.activeOrganizationId;
-		const [access, saml] = await Promise.all([
+		const environmentScim = environmentDirectoryConfiguration();
+		const [access, saml, scim] = await Promise.all([
 			getOrganizationAccess(user.id, user.activeOrganizationId),
 			allowedWorkspace
 				? getSamlProviderSettings(user.activeOrganizationId)
 				: null,
+			environmentScim ? null : nativeDirectoryWorkspace(),
 		]);
 		const canConfigure = allowedWorkspace && access?.role === "owner";
 		const secure = Boolean(samlOrigin());
-		const scimEnabled =
-			nativeDirectoryConfiguration()?.organizationId ===
-			user.activeOrganizationId;
+		const origin = new URL(serverEnv().WEB_URL).origin;
+		const scimSettings = scim?.settings;
+		const canConfigureScim =
+			scim?.id === user.activeOrganizationId && access?.role === "owner";
 		return (
 			<SettingsSection title="Identity providers">
 				<SettingsCard>
@@ -70,22 +77,34 @@ export default async function OrganizationSecurityPage({
 						}
 					>
 						{canConfigure && (
-							<DirectSamlForm
-								settings={saml}
-								secure={secure}
-								origin={new URL(serverEnv().WEB_URL).origin}
-							/>
+							<DirectSamlForm settings={saml} secure={secure} origin={origin} />
 						)}
 					</SettingsRow>
 					<SettingsRow
 						icon={<KeyDoodle />}
 						title="SCIM directory provisioning"
 						description={
-							scimEnabled
-								? "Connect your identity provider to /api/scim/v2 to manage workspace membership."
-								: "Configure SCIM on your Fresh Cap server to enable directory provisioning."
+							environmentScim
+								? "SCIM is managed through your server environment."
+								: canConfigureScim
+									? scimSettings
+										? "Connect your provisioning client to manage workspace membership."
+										: "Generate a token to connect your provisioning client."
+									: scim
+										? "SCIM is managed by the owner of the selected workspace."
+										: "Set up SCIM in the server environment when multiple workspaces exist."
 						}
-					/>
+					>
+						{canConfigureScim && (
+							<DirectScimForm
+								key={user.activeOrganizationId}
+								organizationId={user.activeOrganizationId}
+								endpoint={`${origin}/api/scim/v2`}
+								configured={Boolean(scimSettings)}
+								domains={scimSettings?.domains ?? ""}
+							/>
+						)}
+					</SettingsRow>
 				</SettingsCard>
 			</SettingsSection>
 		);

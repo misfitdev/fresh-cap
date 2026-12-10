@@ -43,6 +43,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import { deleteOrganizationMembership } from "@/lib/organization-member-removal";
+import type { NativeDirectoryConfiguration } from "@/lib/sso/native-directory-config";
 import { hasScimSubscription } from "@/lib/sso/scim-billing";
 
 const LEASE_MS = 10 * 60_000;
@@ -743,24 +744,6 @@ export async function runDueDirectorySyncs(deadline: number) {
 
 const NATIVE_DIRECTORY_ID = "fresh-cap-scim";
 
-export function nativeDirectoryConfiguration() {
-	const { SCIM_BEARER_TOKEN, SCIM_ORGANIZATION_ID, SCIM_EMAIL_DOMAINS } =
-		serverEnv();
-	if (
-		!SCIM_BEARER_TOKEN ||
-		SCIM_BEARER_TOKEN.length < 32 ||
-		!SCIM_ORGANIZATION_ID ||
-		!SCIM_EMAIL_DOMAINS?.trim()
-	) {
-		return null;
-	}
-	return {
-		token: SCIM_BEARER_TOKEN,
-		organizationId: Organisation.OrganisationId.make(SCIM_ORGANIZATION_ID),
-		domains: SCIM_EMAIL_DOMAINS,
-	};
-}
-
 export class NativeDirectoryError extends Error {
 	constructor(
 		readonly status: 400 | 404 | 409,
@@ -770,9 +753,6 @@ export class NativeDirectoryError extends Error {
 	}
 }
 
-type NativeDirectoryConfiguration = NonNullable<
-	ReturnType<typeof nativeDirectoryConfiguration>
->;
 type NativeDirectoryUpdate = {
 	firstName?: string;
 	lastName?: string;
