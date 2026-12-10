@@ -23,8 +23,22 @@ git rebase origin/main
 git push --force-with-lease origin fresh
 ```
 
-Dispatch the build on `fresh`. The release check rejects a stale branch, a
-release from an older commit, or merge commits between `main` and `fresh`.
+Dispatch **publish** on `fresh` with a version such as `0.1.0`:
+
+```bash
+gh workflow run publish.yml --repo misfitdev/fresh-cap --ref fresh -f fresh_version=0.1.0
+```
+
+The workflow creates a draft GitHub release with macOS Apple Silicon and Intel
+disk images, a Windows x64 installer, checksums, and an `images.json` manifest
+that pins the web and media-server images in GHCR. Set both GHCR packages to
+public after the first build for anonymous deployment pulls.
+
+Fresh Cap installers use a separate app profile. Set your self-hosted server
+in **Settings → General** before signing in. Install updates manually from
+Fresh Cap releases. The macOS builds are ad-hoc signed and require Developer ID
+signing and notarization for a normal public rollout. The Windows build
+requires Authenticode signing for a signed rollout.
 
 ## Why Cap
 

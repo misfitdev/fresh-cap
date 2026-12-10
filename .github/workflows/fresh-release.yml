@@ -1,0 +1,244 @@
+name: Fresh Cap release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Fresh Cap version in major.minor.patch format.
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: fresh-cap-release
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/fresh-release-guard
+
+      - name: Validate release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Set a Fresh Cap release version such as 0.1.0."
+            exit 1
+          fi
+          tag="fresh-v$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1 ||
+            [[ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]]; then
+            echo "::error::Fresh Cap $VERSION already exists. Choose a new version."
+            exit 1
+          fi
+
+  containers:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: web
+            context: .
+            dockerfile: apps/web/Dockerfile
+          - name: media-server
+            context: apps/media-server
+            dockerfile: apps/media-server/Dockerfile.standalone
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push container by digest
+        id: image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          outputs: type=image,name=ghcr.io/misfitdev/fresh-cap-${{ matrix.name }},push-by-digest=true,name-canonical=true,push=true
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ inputs.version }}
+          cache-from: type=gha,scope=fresh-cap-${{ matrix.name }}
+          cache-to: type=gha,scope=fresh-cap-${{ matrix.name }},mode=max
+
+      - name: Record image digest
+        env:
+          COMPONENT: ${{ matrix.name }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s\n' "ghcr.io/misfitdev/fresh-cap-$COMPONENT@$DIGEST" > "$COMPONENT.image"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.name }}
+          path: ${{ matrix.name }}.image
+          if-no-files-found: error
+
+  desktop:
+    needs: preflight
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+            asset: Fresh-Cap-macOS-arm64.dmg
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            bundles: app,dmg
+            asset: Fresh-Cap-macOS-x64.dmg
+          - runner: windows-2022
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+            asset: Fresh-Cap-Windows-x64.exe
+    env:
+      TARGET: ${{ matrix.target }}
+      RUST_TARGET_TRIPLE: ${{ matrix.target }}
+      CAP_FRESH_RELEASE: "1"
+      APPLE_SIGNING_IDENTITY: ${{ endsWith(matrix.target, '-apple-darwin') && '-' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@1.88.0
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: ./.github/actions/setup-js
+
+      - uses: ./.github/actions/setup-rust-cache
+        with:
+          target: ${{ matrix.target }}
+          prefix-key: fresh-cap-release
+          save-cache: true
+          cache-on-failure: true
+          workspaces: |
+            . -> target
+            apps/desktop-gpui -> target
+
+      - name: Increase Windows pagefile
+        if: runner.os == 'Windows'
+        uses: al-cheb/configure-pagefile-action@a3b6ebd6b634da88790d9c58d4b37a7f4a7b8708
+        with:
+          minimum-size: 16GB
+          maximum-size: 24GB
+          disk-root: "D:"
+
+      - name: Prepare desktop build
+        shell: bash
+        run: |
+          node scripts/prepare-fresh-desktop-release.mjs "$VERSION"
+          printf '%s\n' "RUST_TARGET_TRIPLE=$TARGET" > .env
+          bun run cap-setup
+
+      - name: Build desktop installer
+        shell: bash
+        env:
+          BUNDLES: ${{ matrix.bundles }}
+          CI: "false"
+        run: node scripts/bundle-gpui.mjs "$TARGET" --bundles "$BUNDLES"
+
+      - name: Stage desktop installer
+        shell: bash
+        env:
+          ASSET: ${{ matrix.asset }}
+        run: |
+          bundle="apps/desktop-gpui/target/$TARGET/release/bundle"
+          installers=()
+          while IFS= read -r -d '' installer; do
+            installers+=("$installer")
+          done < <(find "$bundle" -type f -name "*.${ASSET##*.}" -print0)
+          if [[ "${#installers[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one installer for $TARGET."
+            exit 1
+          fi
+          mkdir -p release
+          cp "${installers[0]}" "release/$ASSET"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.target }}
+          path: release/${{ matrix.asset }}
+          if-no-files-found: error
+
+  draft:
+    needs: [containers, desktop]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/fresh-release-guard
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Tag verified images
+        working-directory: release
+        run: |
+          web="$(cat web.image)"
+          media="$(cat media-server.image)"
+          for image in "$web" "$media"; do
+            docker buildx imagetools create --prefer-index=false --tag "${image%@*}:$VERSION" "$image"
+          done
+          jq -n --arg version "$VERSION" --arg commit "$GITHUB_SHA" --arg web "$web" --arg media_server "$media" \
+            '{version: $version, commit: $commit, web: $web, media_server: $media_server}' > images.json
+          sha256sum Fresh-Cap-macOS-arm64.dmg Fresh-Cap-macOS-x64.dmg Fresh-Cap-Windows-x64.exe images.json > SHA256SUMS
+
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "fresh-v$VERSION" --draft --target "$GITHUB_SHA" \
+            --title "Fresh Cap $VERSION" \
+            --notes "Built from fresh at $GITHUB_SHA. The macOS installers are ad-hoc signed and are not notarized. The Windows installer is unsigned. Set your self-hosted server in Settings → General before signing in. Use images.json to deploy the corresponding web and media-server images by digest." \
+            release/Fresh-Cap-macOS-arm64.dmg release/Fresh-Cap-macOS-x64.dmg \
+            release/Fresh-Cap-Windows-x64.exe release/images.json release/SHA256SUMS
