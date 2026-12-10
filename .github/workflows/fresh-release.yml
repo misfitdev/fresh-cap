@@ -52,21 +52,12 @@ jobs:
             "include": [
               {
                 "runner": "macos-15",
-                "build_timeout": 120,
                 "target": "aarch64-apple-darwin",
                 "bundles": "app,dmg",
                 "asset": "Fresh-Cap-macOS-arm64.dmg"
               },
               {
-                "runner": "macos-15-intel",
-                "build_timeout": 180,
-                "target": "x86_64-apple-darwin",
-                "bundles": "app,dmg",
-                "asset": "Fresh-Cap-macOS-x64.dmg"
-              },
-              {
                 "runner": "windows-2022",
-                "build_timeout": 120,
                 "target": "x86_64-pc-windows-msvc",
                 "bundles": "nsis",
                 "asset": "Fresh-Cap-Windows-x64.exe"
@@ -163,7 +154,7 @@ jobs:
   desktop-build:
     needs: preflight
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.build_timeout }}
+    timeout-minutes: 120
     permissions:
       contents: read
     strategy:
@@ -381,7 +372,7 @@ jobs:
           for image in "$web" "$media"; do
             docker buildx imagetools create --prefer-index=false --tag "${image%@*}:$VERSION" "$image"
           done
-          sha256sum Fresh-Cap-macOS-arm64.dmg Fresh-Cap-macOS-x64.dmg Fresh-Cap-Windows-x64.exe images.json > SHA256SUMS
+          sha256sum Fresh-Cap-macOS-arm64.dmg Fresh-Cap-Windows-x64.exe images.json > SHA256SUMS
 
       - name: Create GitHub release
         env:
@@ -393,6 +384,6 @@ jobs:
           fi
           gh release create "fresh-v$VERSION" "${release_flags[@]}" --target "$GITHUB_SHA" \
             --title "Fresh Cap $VERSION" \
-            --notes "Built from fresh at $GITHUB_SHA. The macOS installers are ad-hoc signed and are not notarized. The Windows installer is unsigned. Set your self-hosted server in Settings → General before signing in. Use images.json to deploy the corresponding web and media-server images by digest." \
-            release/Fresh-Cap-macOS-arm64.dmg release/Fresh-Cap-macOS-x64.dmg \
-            release/Fresh-Cap-Windows-x64.exe release/images.json release/SHA256SUMS
+            --notes "Built from fresh at $GITHUB_SHA. The macOS installer is ad-hoc signed and is not notarized. The Windows installer is unsigned. Set your self-hosted server in Settings → General before signing in. Use images.json to deploy the corresponding web and media-server images by digest." \
+            release/Fresh-Cap-macOS-arm64.dmg release/Fresh-Cap-Windows-x64.exe \
+            release/images.json release/SHA256SUMS
