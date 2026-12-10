@@ -25,18 +25,18 @@ git push --force-with-lease origin fresh
 
 Use the exact version from a published [upstream Cap release](https://github.com/CapSoftware/Cap/releases).
 The rebased source must include the upstream release commit and declare that
-same desktop version. Request the build by tagging the rebased `fresh` tip:
+same desktop version. Run the workflow on `fresh` so successive releases share
+build caches:
 
 ```bash
 version=0.6.3 # Use the upstream release version that matches the rebased source.
-git tag "fresh-build/$version" fresh
-git push origin "refs/tags/fresh-build/$version"
+gh workflow run publish.yml --repo misfitdev/fresh-cap --ref fresh -f "fresh_version=$version"
 ```
 
 For a review release, use the next patch after the latest published upstream
 version, with a `-preview.N` suffix. For example, after upstream publishes
-`0.6.3`, tag `fresh-build/0.6.4-preview.1` on the rebased `fresh` tip when it
-declares `0.6.4`. Increment `N` for later review builds of that version.
+`0.6.3`, use `0.6.4-preview.1` when `fresh` declares `0.6.4`. Increment `N` for
+later review builds of that version.
 
 The workflow publishes review builds as GitHub prereleases and prepares
 stable builds as drafts. Both include macOS Apple Silicon and Intel disk
