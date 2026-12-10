@@ -1,6 +1,7 @@
 import { buildEnv } from "@cap/env";
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { SelfHostedInstallerList } from "@/components/download/SelfHostedInstallerList";
 import { DownloadPage } from "@/components/pages/DownloadPage";
 import { buildMarketingMetadata } from "@/lib/og/url";
 import { listSelfHostedInstallers } from "@/lib/self-hosted-downloads";
@@ -56,15 +57,7 @@ export default async function App() {
 			<main className="wrapper wrapper-sm py-24">
 				<h1 className="text-3xl font-semibold">Download Fresh Cap</h1>
 				{installers.length ? (
-					<ul className="mt-6 space-y-3">
-						{installers.map(({ platform, label, href }) => (
-							<li key={platform}>
-								<a href={href} className="text-blue-11 underline">
-									{label}
-								</a>
-							</li>
-						))}
-					</ul>
+					<SelfHostedInstallerList installers={installers} />
 				) : (
 					<p className="mt-4 text-gray-11">
 						No desktop installers have been published on this server yet.
