@@ -46,6 +46,10 @@ that pins the web and media-server images in GHCR. The workflow also uploads
 deployment testing can start while the desktop jobs finish. Set both GHCR
 packages to public for anonymous deployment pulls.
 
+Desktop builds upload a `desktop-inputs-<target>` artifact for each platform.
+If an installer fails after compilation succeeds, rerun its packaging job
+from the same workflow run to reuse those inputs.
+
 Fresh Cap installers use a separate app profile. Set your self-hosted server
 in **Settings → General** before signing in. Install updates manually from
 Fresh Cap releases. The macOS builds are ad-hoc signed and require Developer ID
