@@ -20,6 +20,7 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.version.outputs.value }}
+      desktop_matrix: ${{ steps.desktop-matrix.outputs.value }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,6 +43,39 @@ jobs:
             exit 1
           fi
           printf 'value=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Define desktop targets
+        id: desktop-matrix
+        run: |
+          matrix="$(jq -c . <<'JSON'
+          {
+            "include": [
+              {
+                "runner": "macos-15",
+                "build_timeout": 120,
+                "target": "aarch64-apple-darwin",
+                "bundles": "app,dmg",
+                "asset": "Fresh-Cap-macOS-arm64.dmg"
+              },
+              {
+                "runner": "macos-15-intel",
+                "build_timeout": 180,
+                "target": "x86_64-apple-darwin",
+                "bundles": "app,dmg",
+                "asset": "Fresh-Cap-macOS-x64.dmg"
+              },
+              {
+                "runner": "windows-2022",
+                "build_timeout": 120,
+                "target": "x86_64-pc-windows-msvc",
+                "bundles": "nsis",
+                "asset": "Fresh-Cap-Windows-x64.exe"
+              }
+            ]
+          }
+          JSON
+          )"
+          printf 'value=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
 
   containers:
     needs: preflight
@@ -126,31 +160,15 @@ jobs:
           path: images.json
           if-no-files-found: error
 
-  desktop:
+  desktop-build:
     needs: preflight
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout_minutes }}
+    timeout-minutes: ${{ matrix.build_timeout }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            timeout_minutes: 120
-            target: aarch64-apple-darwin
-            bundles: app,dmg
-            asset: Fresh-Cap-macOS-arm64.dmg
-          - runner: macos-15-intel
-            timeout_minutes: 180
-            target: x86_64-apple-darwin
-            bundles: app,dmg
-            asset: Fresh-Cap-macOS-x64.dmg
-          - runner: windows-2022
-            timeout_minutes: 120
-            target: x86_64-pc-windows-msvc
-            bundles: nsis
-            asset: Fresh-Cap-Windows-x64.exe
+      matrix: ${{ fromJSON(needs.preflight.outputs.desktop_matrix) }}
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
       TARGET: ${{ matrix.target }}
@@ -213,12 +231,83 @@ jobs:
           node scripts/sync-desktop-versions.mjs
           bash scripts/build-desktop-binaries.sh "$TARGET"
 
-      - name: Build desktop installer
+      - name: Build desktop executable
+        shell: bash
+        run: node scripts/bundle-gpui.mjs "$TARGET" --no-bundle
+
+      - name: Archive desktop packaging inputs
+        shell: bash
+        run: |
+          desktop=apps/desktop-gpui
+          extension=
+          native_deps=(
+            target/native-deps/Spacedrive.framework
+            target/native-deps/onnxruntime/lib/libonnxruntime.dylib
+          )
+          if [[ "$TARGET" == *-pc-windows-msvc ]]; then
+            extension=.exe
+            native_deps=(
+              target/ffmpeg/bin/*.dll
+              target/native-deps/dxc/*.dll
+              target/native-deps/dxc/LICENSE-*.txt
+              target/native-deps/onnxruntime/lib/*.dll
+              target/native-deps/vcruntime/*.dll
+            )
+          fi
+          COPYFILE_DISABLE=1 tar -cf desktop-inputs.tar \
+            "$desktop/target/$TARGET/release/cap-gpui$extension" \
+            "$desktop/binaries/cap-muxer-$TARGET$extension" \
+            "$desktop/binaries/cap-cli-$TARGET$extension" \
+            "${native_deps[@]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-inputs-${{ matrix.target }}
+          path: desktop-inputs.tar
+          if-no-files-found: error
+          overwrite: true
+
+  desktop-package:
+    needs: [preflight, desktop-build]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.preflight.outputs.desktop_matrix) }}
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      TARGET: ${{ matrix.target }}
+      APPLE_SIGNING_IDENTITY: ${{ endsWith(matrix.target, '-apple-darwin') && '-' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: ./.github/actions/setup-js
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-inputs-${{ matrix.target }}
+
+      - name: Restore desktop packaging inputs
+        shell: bash
+        run: |
+          tar -xf desktop-inputs.tar
+          node scripts/prepare-fresh-desktop-release.mjs "$VERSION"
+          printf '%s\n' "RUST_TARGET_TRIPLE=$TARGET" > .env
+
+      - name: Package desktop installer
         shell: bash
         env:
           BUNDLES: ${{ matrix.bundles }}
           CI: "false"
-        run: node scripts/bundle-gpui.mjs "$TARGET" --bundles "$BUNDLES"
+        run: node scripts/bundle-gpui.mjs "$TARGET" --skip-build --bundles "$BUNDLES"
 
       - name: Stage desktop installer
         shell: bash
@@ -242,9 +331,10 @@ jobs:
           name: installer-${{ matrix.target }}
           path: release/${{ matrix.asset }}
           if-no-files-found: error
+          overwrite: true
 
   release:
-    needs: [preflight, deployment-manifest, desktop]
+    needs: [preflight, deployment-manifest, desktop-package]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
