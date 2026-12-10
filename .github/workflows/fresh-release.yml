@@ -13,25 +13,29 @@ permissions: {}
 concurrency:
   group: fresh-cap-release
 
-env:
-  VERSION: ${{ inputs.version }}
-
 jobs:
   preflight:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    outputs:
+      version: ${{ steps.version.outputs.value }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - uses: ./.github/actions/fresh-release-guard
+        with:
+          allow-build-tag: "true"
 
       - name: Validate release version
+        id: version
         env:
+          REQUESTED_VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          VERSION="${REQUESTED_VERSION#fresh-build/}"
           if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "::error::Set a Fresh Cap release version such as 0.1.0."
             exit 1
@@ -42,6 +46,7 @@ jobs:
             echo "::error::Fresh Cap $VERSION already exists. Choose a new version."
             exit 1
           fi
+          printf 'value=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
 
   containers:
     needs: preflight
@@ -84,7 +89,7 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ inputs.version }}
+            org.opencontainers.image.version=${{ needs.preflight.outputs.version }}
           cache-from: type=gha,scope=fresh-cap-${{ matrix.name }}
           cache-to: type=gha,scope=fresh-cap-${{ matrix.name }},mode=max
 
@@ -125,6 +130,7 @@ jobs:
             bundles: nsis
             asset: Fresh-Cap-Windows-x64.exe
     env:
+      VERSION: ${{ needs.preflight.outputs.version }}
       TARGET: ${{ matrix.target }}
       RUST_TARGET_TRIPLE: ${{ matrix.target }}
       CAP_FRESH_RELEASE: "1"
@@ -196,17 +202,21 @@ jobs:
           if-no-files-found: error
 
   draft:
-    needs: [containers, desktop]
+    needs: [preflight, containers, desktop]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
       packages: write
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - uses: ./.github/actions/fresh-release-guard
+        with:
+          allow-build-tag: "true"
 
       - uses: actions/download-artifact@v4
         with:
