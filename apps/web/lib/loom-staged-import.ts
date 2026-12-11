@@ -5,6 +5,7 @@ import {
 	folders,
 	importedVideos,
 	organizations,
+	sharedVideos,
 	spaceMembers,
 	spaces,
 	spaceVideos,
@@ -87,29 +88,27 @@ async function getOrganization(
 	return org;
 }
 
-async function resolvePath(
+async function resolveSpace(
 	tx: LoomImportTransaction,
 	org: Org,
-	path: Placement,
+	name: string,
 	write: boolean,
 ) {
 	const matches = await tx
 		.select()
 		.from(spaces)
-		.where(and(eq(spaces.organizationId, org.id), eq(spaces.name, path.space)))
+		.where(and(eq(spaces.organizationId, org.id), eq(spaces.name, name)))
 		.limit(2);
 	const [space] = matches;
 	if (
 		matches.length > 1 ||
 		(space &&
-			(space.name !== path.space ||
+			(space.name !== name ||
 				space.privacy !== "Public" ||
 				space.public ||
 				space.password))
 	) {
-		throw new LoomMigrationError(
-			`Conflicting destination space: ${path.space}`,
-		);
+		throw new LoomMigrationError(`Conflicting destination space: ${name}`);
 	}
 	if (!space && !write) return null;
 	const spaceId = space?.id ?? Space.SpaceId.make(nanoId());
@@ -117,7 +116,7 @@ async function resolvePath(
 		await tx.insert(spaces).values({
 			id: spaceId,
 			organizationId: org.id,
-			name: path.space,
+			name,
 			createdById: org.ownerId,
 			privacy: "Public",
 			public: false,
@@ -129,6 +128,21 @@ async function resolvePath(
 			role: "admin",
 		});
 	}
+
+	return spaceId;
+}
+
+async function resolvePath(
+	tx: LoomImportTransaction,
+	org: Org,
+	path: Placement,
+	write: boolean,
+) {
+	const isOrganizationRoot = path.space === `All ${org.name}`;
+	const spaceId = isOrganizationRoot
+		? org.id
+		: await resolveSpace(tx, org, path.space, write);
+	if (!spaceId) return null;
 
 	let folderId: Folder.FolderId | null = null;
 	for (const name of path.folders) {
@@ -170,7 +184,7 @@ async function resolvePath(
 		}
 		folderId = id;
 	}
-	return { spaceId, folderId };
+	return { spaceId, folderId, isOrganizationRoot };
 }
 
 async function restorePaths(
@@ -183,27 +197,49 @@ async function restorePaths(
 	for (const path of placements) {
 		const placement = await resolvePath(tx, org, path, write);
 		if (!placement || !videoId) continue;
-		const existing = await tx
-			.select({ folderId: spaceVideos.folderId })
-			.from(spaceVideos)
-			.where(
-				and(
-					eq(spaceVideos.spaceId, placement.spaceId),
-					eq(spaceVideos.videoId, videoId),
-				),
-			);
+
+		const { spaceId, folderId, isOrganizationRoot } = placement;
+		const existing = isOrganizationRoot
+			? await tx
+					.select({ folderId: sharedVideos.folderId })
+					.from(sharedVideos)
+					.where(
+						and(
+							eq(sharedVideos.organizationId, org.id),
+							eq(sharedVideos.videoId, videoId),
+						),
+					)
+			: await tx
+					.select({ folderId: spaceVideos.folderId })
+					.from(spaceVideos)
+					.where(
+						and(
+							eq(spaceVideos.spaceId, spaceId),
+							eq(spaceVideos.videoId, videoId),
+						),
+					);
 		if (
-			existing.some((row) => row.folderId !== placement.folderId) ||
+			existing.some((row) => row.folderId !== folderId) ||
 			existing.length > 1
 		) {
 			throw new LoomMigrationError(
 				`The video already has a different placement in ${path.space}.`,
 			);
 		}
-		if (write && !existing.length) {
-			await tx.insert(spaceVideos).values({
-				...placement,
+		if (!write || existing.length) continue;
+		if (isOrganizationRoot) {
+			await tx.insert(sharedVideos).values({
 				id: nanoId(),
+				organizationId: org.id,
+				folderId,
+				videoId,
+				sharedByUserId: org.ownerId,
+			});
+		} else {
+			await tx.insert(spaceVideos).values({
+				id: nanoId(),
+				spaceId,
+				folderId,
 				videoId,
 				addedById: org.ownerId,
 			});
