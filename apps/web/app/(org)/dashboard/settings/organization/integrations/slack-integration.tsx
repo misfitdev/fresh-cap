@@ -8,6 +8,7 @@ import { useEffect, useTransition } from "react";
 import { toast } from "sonner";
 import { disconnectOrganizationSlack } from "@/actions/organization/slack";
 import { getClientErrorMessage } from "@/lib/client-error-message";
+import { IntegrationAppForm } from "./integration-app-form";
 
 type SlackInstallation = {
 	id: string;
@@ -50,11 +51,15 @@ export function SlackIntegration({
 	configured,
 	installations,
 	result,
+	clientId,
+	credentialOrigin,
 }: {
 	organizationId: Organisation.OrganisationId;
 	configured: boolean;
 	installations: SlackInstallation[];
 	result?: string;
+	clientId?: string | null;
+	credentialOrigin?: string;
 }) {
 	const router = useRouter();
 	const [isPending, startTransition] = useTransition();
@@ -119,6 +124,14 @@ export function SlackIntegration({
 			</div>
 
 			<div className="border-t border-gray-3 px-3.5 py-4">
+				{credentialOrigin && (
+					<IntegrationAppForm
+						app="slack"
+						organizationId={organizationId}
+						clientId={clientId ?? null}
+						origin={credentialOrigin}
+					/>
+				)}
 				{installations.length > 0 && (
 					<div className="flex flex-col gap-2 mb-3">
 						{installations.map((installation) => (
@@ -152,7 +165,9 @@ export function SlackIntegration({
 					<p className="text-[12px] text-gray-10">
 						{configured
 							? "Install the Slack integration in each workspace where links should open as inline players."
-							: "Add the Slack app credentials and database encryption key to this deployment before connecting a workspace."}
+							: credentialOrigin
+								? "Save your Slack app credentials to connect a workspace."
+								: "Add the Slack app credentials and database encryption key to this deployment before connecting a workspace."}
 					</p>
 					{configured ? (
 						<Button

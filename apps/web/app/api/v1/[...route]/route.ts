@@ -216,6 +216,10 @@ import {
 	publicOnlyS3Agents,
 } from "@/lib/s3-endpoint-policy";
 import {
+	getServerStorageBucket,
+	serverManagedBucketMessage,
+} from "@/lib/server-storage-bucket";
+import {
 	shouldRefuseTorExit,
 	TOR_EXIT_REFUSAL_MESSAGE,
 } from "@/lib/tor-exit-gate";
@@ -6483,6 +6487,9 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 							"integrations:write",
 							requestId,
 						);
+						if (getServerStorageBucket()) {
+							return yield* forbidden(requestId, serverManagedBucketMessage);
+						}
 						const config = yield* resolveAgentS3Config(
 							path.organizationId,
 							payload,
@@ -6743,10 +6750,10 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 							requestId,
 							decodeReplay: decodeBrowserActionResponse,
 							execute: () =>
-								Effect.try({
-									try: () => ({
+								Effect.tryPromise({
+									try: async () => ({
 										action: "google_drive_connect",
-										url: getGoogleDriveAuthUrl({
+										url: await getGoogleDriveAuthUrl({
 											state: createAgentGoogleDriveState(
 												principal.id,
 												path.organizationId,
@@ -6873,7 +6880,9 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 										)
 										.orderBy(desc(Db.s3Buckets.updatedAt))
 										.limit(1);
-									if (!bucket) return { state: "not_found" };
+									if (!bucket && !getServerStorageBucket()) {
+										return { state: "not_found" };
+									}
 									await tx
 										.update(Db.storageIntegrations)
 										.set({ active: false })
@@ -6887,7 +6896,7 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 										state: "success",
 										response: mutationResponse(
 											"storage_provider",
-											bucket.id,
+											bucket?.id ?? path.organizationId,
 											"activated",
 											requestId,
 											new Date(),

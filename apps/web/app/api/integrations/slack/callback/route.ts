@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@cap/database/auth/session";
+import { hasIntegrationEncryptionKey } from "@cap/database/integration-app-credentials";
 import { serverEnv } from "@cap/env";
 import { Organisation } from "@cap/web-domain";
 import {
@@ -11,11 +12,7 @@ import {
 import { Effect, Layer, Schema } from "effect";
 import { requireOrganizationSettingsManager } from "@/actions/organization/authorization";
 import { apiToHandler } from "@/lib/server";
-import {
-	exchangeSlackOAuthCode,
-	getSlackConfig,
-	isSlackIntegrationConfigured,
-} from "@/lib/slack/client";
+import { exchangeSlackOAuthCode, getSlackConfig } from "@/lib/slack/client";
 import { saveSlackInstallation } from "@/lib/slack/installations";
 import { verifySlackOAuthState } from "@/lib/slack/oauth-state";
 
@@ -46,10 +43,10 @@ const ApiLive = HttpApiBuilder.api(Api).pipe(
 			handlers.handle("completeSlackInstall", ({ urlParams }) =>
 				Effect.tryPromise(async () => {
 					if (urlParams.error) return redirectToSettings("cancelled");
-					const config = getSlackConfig();
+					const config = await getSlackConfig();
 					if (
 						!config ||
-						!isSlackIntegrationConfigured() ||
+						!hasIntegrationEncryptionKey() ||
 						!urlParams.code ||
 						!urlParams.state
 					) {

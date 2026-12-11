@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { getIntegrationAppCredentials } from "@cap/database/integration-app-credentials";
 import { serverEnv } from "@cap/env";
 import { Storage, type User, type Video } from "@cap/web-domain";
 import { Cause, Effect, Either, Exit, Option, Runtime, Schedule } from "effect";
@@ -276,15 +277,15 @@ const isGoogleDriveAccessTokenFresh = (
 			token.accessToken !== invalidAccessToken,
 	);
 
-export const getGoogleDriveAuthUrl = ({ state }: { state: string }) => {
-	const env = serverEnv();
-	if (!env.GOOGLE_CLIENT_ID) {
-		throw new Error("GOOGLE_CLIENT_ID is not configured");
+export const getGoogleDriveAuthUrl = async ({ state }: { state: string }) => {
+	const credentials = await getIntegrationAppCredentials("googleDrive");
+	if (!credentials) {
+		throw new Error("Configure the Google Drive OAuth app before connecting.");
 	}
 
 	const params = new URLSearchParams({
-		client_id: env.GOOGLE_CLIENT_ID,
-		redirect_uri: `${env.WEB_URL}/api/desktop/storage/google-drive/callback`,
+		client_id: credentials.clientId,
+		redirect_uri: `${serverEnv().WEB_URL}/api/desktop/storage/google-drive/callback`,
 		response_type: "code",
 		access_type: "offline",
 		prompt: "consent",
@@ -299,8 +300,8 @@ export const getGoogleDriveAuthUrl = ({ state }: { state: string }) => {
 export const exchangeGoogleDriveCode = (code: string) =>
 	Effect.tryPromise({
 		try: async () => {
-			const env = serverEnv();
-			if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+			const credentials = await getIntegrationAppCredentials("googleDrive");
+			if (!credentials) {
 				throw new Error("Google OAuth is not configured");
 			}
 
@@ -309,9 +310,9 @@ export const exchangeGoogleDriveCode = (code: string) =>
 				headers: { "Content-Type": "application/x-www-form-urlencoded" },
 				body: new URLSearchParams({
 					code,
-					client_id: env.GOOGLE_CLIENT_ID,
-					client_secret: env.GOOGLE_CLIENT_SECRET,
-					redirect_uri: `${env.WEB_URL}/api/desktop/storage/google-drive/callback`,
+					client_id: credentials.clientId,
+					client_secret: credentials.clientSecret,
+					redirect_uri: `${serverEnv().WEB_URL}/api/desktop/storage/google-drive/callback`,
 					grant_type: "authorization_code",
 				}),
 			});
@@ -329,8 +330,8 @@ export const exchangeGoogleDriveCode = (code: string) =>
 const fetchGoogleDriveAccessToken = async (
 	config: GoogleDriveIntegrationConfig,
 ): Promise<GoogleDriveAccessTokenCache> => {
-	const env = serverEnv();
-	if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+	const credentials = await getIntegrationAppCredentials("googleDrive");
+	if (!credentials) {
 		throw new Error("Google OAuth is not configured");
 	}
 
@@ -338,8 +339,8 @@ const fetchGoogleDriveAccessToken = async (
 		method: "POST",
 		headers: { "Content-Type": "application/x-www-form-urlencoded" },
 		body: new URLSearchParams({
-			client_id: env.GOOGLE_CLIENT_ID,
-			client_secret: env.GOOGLE_CLIENT_SECRET,
+			client_id: credentials.clientId,
+			client_secret: credentials.clientSecret,
 			refresh_token: config.refreshToken,
 			grant_type: "refresh_token",
 		}),

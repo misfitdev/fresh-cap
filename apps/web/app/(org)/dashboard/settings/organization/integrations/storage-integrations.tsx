@@ -27,6 +27,7 @@ import {
 } from "@/actions/organization/storage";
 import { useDashboardContext } from "@/app/(org)/dashboard/Contexts";
 import { getClientErrorMessage } from "@/lib/client-error-message";
+import { IntegrationAppForm } from "./integration-app-form";
 
 const defaultS3Config = {
 	provider: "aws",
@@ -85,8 +86,10 @@ function StatusBadge({
 
 export function OrganizationStorageIntegrations({
 	initialSettings,
+	credentialOrigin,
 }: {
 	initialSettings: OrganizationStorageSettings;
+	credentialOrigin?: string;
 }) {
 	const router = useRouter();
 	const { user, setUpgradeModalOpen } = useDashboardContext();
@@ -271,16 +274,17 @@ export function OrganizationStorageIntegrations({
 			driveName: null,
 		});
 
+	const serverBucket = settings.serverBucket;
 	const toggleExpand = (integration: "s3" | "googleDrive") => {
-		if (!requirePro()) return;
+		if (!(integration === "s3" && serverBucket) && !requirePro()) return;
 
 		setExpandedIntegration((prev) =>
 			prev === integration ? null : integration,
 		);
 	};
 
-	const bothConfigured =
-		!!settings.s3?.configured && !!settings.googleDrive?.connected;
+	const s3Configured = Boolean(settings.s3?.configured || serverBucket);
+	const bothConfigured = s3Configured && !!settings.googleDrive?.connected;
 	const hasDriveLocation = !!settings.googleDrive?.folderId;
 	const selectedDriveName = settings.googleDrive?.driveName ?? "My Drive";
 	const selectedFolderName = settings.googleDrive?.folderName ?? null;
@@ -340,11 +344,16 @@ export function OrganizationStorageIntegrations({
 					className="w-full flex items-center gap-3 px-3.5 py-3 text-left hover:bg-gray-2 transition-colors cursor-pointer"
 				>
 					<DatabaseIcon className="size-4 shrink-0 text-gray-10" />
-					<span className="flex-1 text-[13px] font-medium text-gray-12">
+					<span className="min-w-0 flex-1 text-[13px] font-medium text-gray-12">
 						S3-Compatible Storage
+						{serverBucket && (
+							<span className="block truncate text-xs font-normal text-gray-11">
+								Server bucket · {serverBucket.bucketName}
+							</span>
+						)}
 					</span>
 					<StatusBadge
-						configured={!!settings.s3?.configured}
+						configured={s3Configured}
 						active={bothConfigured && settings.activeProvider === "s3"}
 					/>
 					<ChevronRightIcon
@@ -354,7 +363,30 @@ export function OrganizationStorageIntegrations({
 					/>
 				</button>
 
-				{expandedIntegration === "s3" && (
+				{expandedIntegration === "s3" && serverBucket && (
+					<div className="border-t border-gray-3 px-3.5 py-4">
+						<p className="mb-3 text-xs text-gray-11">Managed by the server</p>
+						<dl className="grid gap-3 text-sm sm:grid-cols-2">
+							<div>
+								<dt className="text-gray-11">Bucket</dt>
+								<dd className="break-all">{serverBucket.bucketName}</dd>
+							</div>
+							{serverBucket.region && (
+								<div>
+									<dt className="text-gray-11">Region</dt>
+									<dd>{serverBucket.region}</dd>
+								</div>
+							)}
+							{serverBucket.endpoint && (
+								<div className="sm:col-span-2">
+									<dt className="text-gray-11">Endpoint</dt>
+									<dd className="break-all">{serverBucket.endpoint}</dd>
+								</div>
+							)}
+						</dl>
+					</div>
+				)}
+				{expandedIntegration === "s3" && !serverBucket && (
 					<div className="border-t border-gray-3 px-3.5 py-4">
 						<p className="text-[12px] text-gray-10 mb-4">
 							Connect your own bucket for full control.{" "}
@@ -563,6 +595,14 @@ export function OrganizationStorageIntegrations({
 
 				{expandedIntegration === "googleDrive" && (
 					<div className="border-t border-gray-3 px-3.5 py-4">
+						{credentialOrigin && (
+							<IntegrationAppForm
+								app="googleDrive"
+								organizationId={organizationId}
+								clientId={settings.googleOAuthClientId}
+								origin={credentialOrigin}
+							/>
+						)}
 						{settings.googleDrive?.connected ? (
 							<div className="flex flex-col gap-3">
 								{settings.googleDrive.email && (
@@ -747,14 +787,17 @@ export function OrganizationStorageIntegrations({
 						) : (
 							<div className="flex items-center justify-between gap-3">
 								<p className="text-[12px] text-gray-10">
-									Link your Google account to store uploads in a "Cap" folder in
-									your Drive. You can change the location after connecting.
+									{settings.googleOAuthClientId
+										? 'Link your Google account to store uploads in a "Cap" folder in your Drive.'
+										: credentialOrigin
+											? "Save your Google Drive OAuth app credentials to connect storage."
+											: "Set up Google Drive OAuth on the server to connect storage."}
 								</p>
 								<Button
 									type="button"
 									size="xs"
 									onClick={connectDrive}
-									disabled={isPending}
+									disabled={isPending || !settings.googleOAuthClientId}
 								>
 									Connect
 								</Button>
