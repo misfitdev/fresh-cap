@@ -8,6 +8,7 @@ import {
 	videos,
 } from "@cap/database/schema";
 import { type ServerSecret, serverSecrets } from "@cap/database/server-secrets";
+import { buildEnv } from "@cap/env";
 import { userIsPro } from "@cap/utils";
 import {
 	ensureGoogleDriveFolder,
@@ -22,6 +23,10 @@ import { Hono } from "hono";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCachedGoogleDriveStorageQuota } from "@/lib/google-drive-storage-quota";
+import {
+	canManageOrganizationSettings,
+	getEffectiveOrganizationRole,
+} from "@/lib/permissions/roles";
 import { runPromise } from "@/lib/server";
 import { zValidator } from "@/utils/zod-validator";
 import { withAuth } from "../../utils";
@@ -42,6 +47,26 @@ const GoogleDriveOAuthState = z.object({
 });
 
 const googleDriveProvider = "googleDrive";
+
+async function canConnectOrganizationDrive(
+	userId: User.UserId,
+	organizationId: Organisation.OrganisationId,
+) {
+	if (buildEnv.NEXT_PUBLIC_IS_CAP === "true") {
+		return Boolean(await requireOrganizationOwner(userId, organizationId));
+	}
+	const organization = await getAccessibleOrganization(userId, organizationId);
+	return Boolean(
+		organization &&
+			canManageOrganizationSettings(
+				getEffectiveOrganizationRole({
+					userId,
+					ownerId: organization.ownerId,
+					memberRole: organization.memberRole,
+				}),
+			),
+	);
+}
 
 const RefreshStorageQuotaQuery = z.object({
 	refreshStorageQuota: z
@@ -292,14 +317,13 @@ protectedApp.post(
 		}
 
 		if (orgId) {
-			const organization = await requireOrganizationOwner(user.id, orgId);
-			if (!organization)
+			if (!(await canConnectOrganizationDrive(user.id, orgId)))
 				return c.json({ error: "forbidden_org" }, { status: 403 });
 		}
 
 		const state = createGoogleDriveState(user.id, orgId);
 		return c.json({
-			url: getGoogleDriveAuthUrl({ state }),
+			url: await getGoogleDriveAuthUrl({ state }),
 		});
 	},
 );
@@ -465,11 +489,8 @@ app.get("/google-drive/callback", async (c) => {
 		organizationIdForRedirect = organizationId;
 		agentRedirect = agent;
 		if (organizationId) {
-			const organization = await requireOrganizationOwner(
-				userId,
-				organizationId,
-			);
-			if (!organization) throw new Error("Organization access denied");
+			if (!(await canConnectOrganizationDrive(userId, organizationId)))
+				throw new Error("Organization access denied");
 		}
 
 		const tokens = await exchangeGoogleDriveCode(code).pipe(runPromise);
