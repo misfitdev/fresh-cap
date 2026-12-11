@@ -26,6 +26,12 @@ jobs:
     uses: ./.github/workflows/fresh-release.yml
     with:
       version: ${{ inputs.fresh_version }}
+    secrets:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_KEY_FILE: ${{ secrets.APPLE_API_KEY_FILE }}
 
   version:
     if: github.repository != 'misfitdev/fresh-cap'

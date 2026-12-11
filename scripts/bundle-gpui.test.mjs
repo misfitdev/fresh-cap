@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -11,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	bundleArguments,
 	bundleEnvironment,
@@ -71,6 +73,38 @@ test("the GPUI app keeps the identity every existing install updates into", () =
 		desktop: { schemes: ["cap-desktop"] },
 	});
 	assert.equal(gpuiConfig.bundle.createUpdaterArtifacts, true);
+});
+
+test("the fork uses the Cap install name with its own bundle identifier", (t) => {
+	const root = mkdtempSync(path.join(tmpdir(), "fresh-cap-prepare-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const desktop = path.join(root, "apps", "desktop-gpui");
+	mkdirSync(desktop, { recursive: true });
+	for (const file of ["Cargo.toml", "tauri.conf.json"]) {
+		copyFileSync(path.join(gpuiDirectory, file), path.join(desktop, file));
+	}
+	const manifest = readFileSync(path.join(desktop, "Cargo.toml"), "utf8");
+	const version = /^version = "([^"]+)"$/m.exec(manifest)?.[1];
+	assert.ok(version);
+	execFileSync(
+		process.execPath,
+		[
+			fileURLToPath(
+				new URL("./prepare-fresh-desktop-release.mjs", import.meta.url),
+			),
+			`${version}-preview.1`,
+		],
+		{ cwd: root },
+	);
+
+	const config = JSON.parse(
+		readFileSync(path.join(desktop, "tauri.conf.json"), "utf8"),
+	);
+	assert.equal(config.productName, "Cap");
+	assert.equal(config.mainBinaryName, "Cap");
+	assert.equal(config.identifier, "dev.misfitdev.fresh-cap");
+	assert.equal(config.plugins.updater, undefined);
+	assert.equal(config.bundle.createUpdaterArtifacts, false);
 });
 
 test("every committed file the GPUI bundle references exists", () => {

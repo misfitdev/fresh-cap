@@ -7,6 +7,17 @@ on:
         description: Fresh Cap stable or next-patch preview version.
         required: true
         type: string
+    secrets:
+      APPLE_CERTIFICATE:
+        required: true
+      APPLE_CERTIFICATE_PASSWORD:
+        required: true
+      APPLE_API_KEY:
+        required: true
+      APPLE_API_ISSUER:
+        required: true
+      APPLE_API_KEY_FILE:
+        required: true
 
 permissions: {}
 
@@ -27,6 +38,15 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/fresh-release-guard
+
+      - name: Require macOS signing credentials
+        env:
+          SIGNING_CONFIGURED: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_API_KEY != '' && secrets.APPLE_API_ISSUER != '' && secrets.APPLE_API_KEY_FILE != '' }}
+        run: |
+          if [[ "$SIGNING_CONFIGURED" != true ]]; then
+            echo "::error::Configure APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_API_KEY, APPLE_API_ISSUER and APPLE_API_KEY_FILE in GitHub Actions before releasing."
+            exit 1
+          fi
 
       - name: Validate release version
         id: version
@@ -262,7 +282,7 @@ jobs:
   desktop-package:
     needs: [preflight, desktop-build]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: read
     strategy:
@@ -271,7 +291,6 @@ jobs:
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
       TARGET: ${{ matrix.target }}
-      APPLE_SIGNING_IDENTITY: ${{ endsWith(matrix.target, '-apple-darwin') && '-' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -294,11 +313,24 @@ jobs:
           node scripts/prepare-fresh-desktop-release.mjs "$VERSION"
           printf '%s\n' "RUST_TARGET_TRIPLE=$TARGET" > .env
 
+      - name: Prepare Apple notarization credentials
+        if: runner.os == 'macOS'
+        env:
+          APPLE_API_KEY_FILE: ${{ secrets.APPLE_API_KEY_FILE }}
+        run: |
+          umask 077
+          printf '%s\n' "$APPLE_API_KEY_FILE" > "$RUNNER_TEMP/cap-notary.p8"
+
       - name: Package desktop installer
         shell: bash
         env:
           BUNDLES: ${{ matrix.bundles }}
           CI: "false"
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_API_KEY: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_ISSUER: ${{ runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY_PATH: ${{ runner.temp }}/cap-notary.p8
         run: node scripts/bundle-gpui.mjs "$TARGET" --skip-build --bundles "$BUNDLES"
 
       - name: Stage desktop installer
@@ -317,6 +349,52 @@ jobs:
           fi
           mkdir -p release
           cp "${installers[0]}" "release/$ASSET"
+
+      - name: Verify the Cap app and notarize the disk image
+        if: runner.os == 'macOS'
+        timeout-minutes: 35
+        env:
+          ASSET: ${{ matrix.asset }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          app="apps/desktop-gpui/target/$TARGET/release/bundle/macos/Cap.app"
+          dmg="release/$ASSET"
+          plist="$app/Contents/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" = Cap
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")" = Cap
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = dev.misfitdev.fresh-cap
+          signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
+          grep -Eq '^Authority=Developer ID Application:' <<< "$signature"
+          grep -Eq 'flags=.*runtime' <<< "$signature"
+          codesign --verify --deep --strict "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute "$app"
+          codesign --verify "$dmg"
+          xcrun notarytool submit "$dmg" \
+            --key "$RUNNER_TEMP/cap-notary.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" \
+            --wait --timeout 20m --output-format json | tee "$RUNNER_TEMP/cap-dmg-notary.json"
+          jq -e '.status == "Accepted"' "$RUNNER_TEMP/cap-dmg-notary.json"
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          codesign --verify "$dmg"
+          spctl --assess --type open --context context:primary-signature "$dmg"
+
+      - name: Verify the Windows installer name
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ASSET: ${{ matrix.asset }}
+        run: |
+          $installer = Get-Item "release/$env:ASSET"
+          if ($installer.VersionInfo.ProductName -cne "Cap") {
+            throw "Expected the Windows installer product name to be Cap."
+          }
+          $contents = & 7z l -slt $installer.FullName
+          if ($LASTEXITCODE -ne 0 -or $contents -cnotcontains "Path = Cap.exe") {
+            throw "Expected the Windows installer to contain Cap.exe."
+          }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -385,6 +463,6 @@ jobs:
           fi
           gh release create "fresh-v$VERSION" "${release_flags[@]}" --target "$GITHUB_SHA" \
             --title "Fresh Cap $VERSION" \
-            --notes "Built from fresh at $GITHUB_SHA. The macOS installer is ad-hoc signed and is not notarized. The Windows installer is unsigned. Set your self-hosted server in Settings → General before signing in. Use images.json to deploy the corresponding web and media-server images by digest." \
+            --notes "Built from fresh at $GITHUB_SHA. The macOS installer is Developer ID signed and notarized. The Windows installer is unsigned. Set your self-hosted server in Settings → General before signing in. Use images.json to deploy the corresponding web and media-server images by digest." \
             release/Fresh-Cap-macOS-arm64.dmg release/Fresh-Cap-Windows-x64.exe \
             release/images.json release/SHA256SUMS
