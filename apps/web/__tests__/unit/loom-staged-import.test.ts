@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { sharedVideos } from "@cap/database/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -63,7 +64,9 @@ function setInventory(rows: unknown[]) {
 			}),
 		});
 	}
-	mocks.transaction.mockImplementation((run) => run({ select }));
+	const insert = vi.fn();
+	mocks.transaction.mockImplementation((run) => run({ select, insert }));
+	return { select, insert };
 }
 
 beforeEach(() => {
@@ -110,4 +113,42 @@ describe("staged Loom import status", () => {
 			stagedLoomImport({ ...input, action: "status", checksum: "BBBBBB==" }),
 		).rejects.toThrow("conflicting Cap import");
 	});
+});
+
+describe("built-in workspace placement", () => {
+	it.each([false, true])(
+		"uses the workspace sharing table when an existing share is present: %s",
+		async (alreadyShared) => {
+			const { select, insert } = setInventory([{ video, upload: null }]);
+			const values = vi.fn();
+			insert.mockReturnValue({ values });
+			const from = vi.fn().mockReturnValue({
+				where: () => (alreadyShared ? [{ folderId: null }] : []),
+			});
+			select.mockReturnValue({ from });
+
+			await expect(
+				stagedLoomImport({
+					...input,
+					action: "complete",
+					placements: [{ space: "All Planera", folders: [] }],
+				}),
+			).resolves.toMatchObject({ status: "complete" });
+
+			expect(from.mock.calls).toEqual([[sharedVideos], [sharedVideos]]);
+			expect(mocks.start).not.toHaveBeenCalled();
+			if (alreadyShared) {
+				expect(insert).not.toHaveBeenCalled();
+			} else {
+				expect(insert).toHaveBeenCalledExactlyOnceWith(sharedVideos);
+				expect(values).toHaveBeenCalledExactlyOnceWith(
+					expect.objectContaining({
+						organizationId: input.org,
+						videoId,
+						folderId: null,
+					}),
+				);
+			}
+		},
+	);
 });
