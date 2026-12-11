@@ -25,7 +25,7 @@ import {
 	Video,
 } from "@cap/web-domain";
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { Effect, Option, Schedule } from "effect";
+import { Option } from "effect";
 import { revalidatePath } from "next/cache";
 import { getRun } from "workflow/api";
 import {
@@ -62,10 +62,7 @@ import {
 	isLoomDownloadRateLimited,
 	LOOM_DOWNLOAD_RATE_LIMITED_MESSAGE,
 } from "@/lib/loom-download-rate-limit";
-import {
-	LOOM_FILE_SINGLE_UPLOAD_MAX_BYTES,
-	startLoomFileProcessingWorkflow,
-} from "@/lib/loom-file-processing";
+import { startUploadedLoomFileProcessing } from "@/lib/loom-file-processing";
 import type { LoomImportDestination } from "@/lib/loom-import-destination";
 import { LOOM_IMPORT_MAX_BYTES } from "@/lib/loom-import-limits";
 import {
@@ -76,8 +73,6 @@ import { isOrganizationOwnerPro } from "@/lib/org-pro";
 import { provisionOrganizationInvitee } from "@/lib/organization-provisioning";
 import { canManageOrganizationSettings } from "@/lib/permissions/roles";
 import { runPromise } from "@/lib/server";
-import { startVideoProcessingWorkflow } from "@/lib/video-processing";
-import { decodeStorageVideo } from "@/lib/video-storage";
 
 export type {
 	LoomCsvImportResult,
@@ -795,44 +790,12 @@ async function startConciergeLoomFileProcessing({
 		) {
 			throw new LoomMigrationError("This Loom upload is no longer available.");
 		}
-		const [bucket] = await Storage.getAccessForVideo(
-			decodeStorageVideo(record.video),
-		).pipe(runPromise);
-		const head = await bucket
-			.headObject(record.rawFileKey)
-			.pipe(
-				Effect.retry({
-					times: 3,
-					schedule: Schedule.exponential("100 millis"),
-				}),
-				runPromise,
-			)
-			.catch(() => {
-				throw new LoomMigrationError(
-					"The uploaded file was not found in storage. Upload it again.",
-				);
-			});
-		if ((head.ContentLength ?? 0) <= 0)
-			throw new LoomMigrationError("The uploaded file is empty.");
-		if (maxBytes !== undefined && (head.ContentLength ?? 0) > maxBytes) {
-			throw new LoomMigrationError("The uploaded Loom file exceeds 10 GB.");
-		}
-		const processingInput = {
-			videoId,
-			userId: record.video.ownerId,
+		const status = await startUploadedLoomFileProcessing({
+			video: record.video,
+			loomVideoId: record.loomVideoId,
 			rawFileKey: record.rawFileKey,
-			bucketId: record.video.bucket,
-			processingMessage: "Processing Loom video...",
-			startFailureMessage: "Loom file processing could not start.",
-		};
-		const status =
-			bucket.provider === "s3" &&
-			(head.ContentLength ?? 0) > LOOM_FILE_SINGLE_UPLOAD_MAX_BYTES
-				? await startLoomFileProcessingWorkflow({
-						...processingInput,
-						loomVideoId: record.loomVideoId,
-					})
-				: await startVideoProcessingWorkflow(processingInput);
+			maxBytes,
+		});
 		revalidatePath("/dashboard/import/loom");
 		revalidatePath("/dashboard/admin/loom-migrations");
 		return { status };
