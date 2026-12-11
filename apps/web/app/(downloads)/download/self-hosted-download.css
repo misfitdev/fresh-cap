@@ -1,0 +1,185 @@
+.fresh-download {
+	min-height: 100svh;
+	background: var(--gray-2);
+	color: var(--gray-12);
+}
+
+.fresh-download-nav {
+	margin-inline: auto;
+	max-width: 80rem;
+	padding: 1.25rem clamp(1.25rem, 5vw, 3rem);
+}
+
+.fresh-download-nav a,
+.fresh-download-footer a {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: 2rem;
+	color: inherit;
+	text-decoration: underline;
+	text-decoration-color: transparent;
+	text-underline-offset: 0.18em;
+}
+
+.fresh-download-nav a:hover,
+.fresh-download-footer a:hover {
+	text-decoration-color: currentColor;
+}
+
+.fresh-download-content {
+	max-width: 43rem;
+	margin-inline: auto;
+	padding: clamp(2.5rem, 8vh, 5.5rem) 1.25rem 3rem;
+}
+
+.fresh-download-heading {
+	margin-bottom: 2.5rem;
+	text-align: center;
+}
+
+.fresh-download-heading img {
+	display: block;
+	margin-inline: auto;
+}
+
+.fresh-download-heading h1 {
+	margin: 1.25rem 0 0.625rem;
+	font-size: clamp(2.25rem, 5vw, 3.625rem);
+	line-height: 1.06;
+	font-weight: 700;
+	letter-spacing: -0.035em;
+	text-wrap: balance;
+}
+
+.fresh-download-heading p,
+.fresh-download-empty p {
+	color: var(--gray-11);
+	line-height: 1.5;
+	text-wrap: balance;
+}
+
+.fresh-download-installers,
+.fresh-download-empty {
+	border: 1px solid var(--gray-6);
+	border-radius: 1rem;
+	background: var(--gray-1);
+}
+
+.fresh-download-installer {
+	display: grid;
+	align-items: center;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: 1rem;
+	padding: 1.25rem;
+}
+
+.fresh-download-installer + .fresh-download-installer {
+	border-top: 1px solid var(--gray-5);
+}
+
+.fresh-download-platform-icon {
+	display: grid;
+	place-items: center;
+	width: 3rem;
+	height: 3rem;
+	border-radius: 0.75rem;
+	background: var(--gray-3);
+}
+
+.fresh-download-platform h2,
+.fresh-download-empty h2 {
+	font-size: 1.25rem;
+	line-height: 1.2;
+	font-weight: 600;
+	letter-spacing: -0.02em;
+}
+
+.fresh-download-platform p {
+	margin-top: 0.15rem;
+	color: var(--gray-11);
+	font-size: 0.875rem;
+	line-height: 1.4;
+}
+
+.fresh-download-platform .fresh-download-recommendation {
+	color: var(--blue-11);
+}
+
+.fresh-download-link {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	min-height: 2.75rem;
+	padding: 0.5rem 1rem;
+	border: 1px solid var(--gray-7);
+	border-radius: 0.625rem;
+	color: var(--gray-12);
+	font-weight: 600;
+	transition:
+		background-color 160ms ease,
+		border-color 160ms ease;
+}
+
+.fresh-download-link:hover {
+	background: var(--gray-3);
+	border-color: var(--gray-8);
+}
+
+.fresh-download-link[data-primary="true"] {
+	border-color: transparent;
+	background: #2852d4;
+	color: white;
+}
+
+.fresh-download-link[data-primary="true"]:hover {
+	background: #2246b7;
+}
+
+.fresh-download a:focus-visible {
+	outline: 2px solid var(--blue-9);
+	outline-offset: 4px;
+}
+
+.fresh-download-empty {
+	padding: 1.5rem;
+	text-align: center;
+}
+
+.fresh-download-empty p {
+	margin-top: 0.375rem;
+}
+
+.fresh-download-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 0.25rem 1rem;
+	margin-top: 0.75rem;
+	color: var(--gray-11);
+	font-size: 0.875rem;
+}
+
+@media (max-width: 30rem) {
+	.fresh-download-heading {
+		margin-bottom: 1.75rem;
+	}
+
+	.fresh-download-installer {
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0.75rem;
+		padding: 1rem;
+	}
+
+	.fresh-download-link {
+		grid-column: 1 / -1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.fresh-download-link {
+		transition: none;
+	}
+}

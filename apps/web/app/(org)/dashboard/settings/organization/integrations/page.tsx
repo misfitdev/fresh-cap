@@ -1,4 +1,9 @@
+import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
+import { hasIntegrationEncryptionKey } from "@cap/database/integration-app-credentials";
+import { organizations } from "@cap/database/schema";
+import { serverEnv } from "@cap/env";
+import { isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getOrganizationSlackSettings } from "@/actions/organization/slack";
@@ -39,10 +44,21 @@ export default async function OrganizationIntegrationsPage({
 
 		throw error;
 	});
-	const slackSettings = await getOrganizationSlackSettings(
-		user.activeOrganizationId,
-	);
-	const { slack } = await searchParams;
+	const [slackSettings, workspaces, { slack }] = await Promise.all([
+		getOrganizationSlackSettings(user.activeOrganizationId),
+		process.env.NEXT_PUBLIC_IS_CAP !== "true" && hasIntegrationEncryptionKey()
+			? db()
+					.select({ id: organizations.id })
+					.from(organizations)
+					.where(isNull(organizations.tombstoneAt))
+					.limit(2)
+			: [],
+		searchParams,
+	]);
+	const credentialOrigin =
+		workspaces.length === 1 && workspaces[0]?.id === user.activeOrganizationId
+			? new URL(serverEnv().WEB_URL).origin
+			: undefined;
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -50,9 +66,14 @@ export default async function OrganizationIntegrationsPage({
 				organizationId={user.activeOrganizationId}
 				configured={slackSettings.configured}
 				installations={slackSettings.installations}
+				clientId={slackSettings.clientId}
+				credentialOrigin={credentialOrigin}
 				result={slack}
 			/>
-			<OrganizationStorageIntegrations initialSettings={settings} />
+			<OrganizationStorageIntegrations
+				initialSettings={settings}
+				credentialOrigin={credentialOrigin}
+			/>
 		</div>
 	);
 }

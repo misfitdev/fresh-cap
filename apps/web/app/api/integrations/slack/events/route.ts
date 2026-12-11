@@ -38,7 +38,12 @@ const ApiLive = HttpApiBuilder.api(Api).pipe(
 		HttpApiBuilder.group(Api, "root", (handlers) =>
 			handlers.handle("receiveSlackEvent", () =>
 				Effect.gen(function* () {
-					const config = getSlackConfig();
+					const config = yield* Effect.tryPromise(getSlackConfig).pipe(
+						Effect.tapError(() =>
+							Effect.logError("Could not load Slack OAuth credentials"),
+						),
+						Effect.catchAll(() => Effect.succeed(null)),
+					);
 					if (!config) {
 						return jsonResponse({ error: "Slack is not configured" }, 503);
 					}
