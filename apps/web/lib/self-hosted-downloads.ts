@@ -16,12 +16,16 @@ export const selfHostedInstallers = {
 
 const releasePlatforms = ["macos-arm64", "windows"] as const;
 
-export function pinnedFreshCapInstallers() {
+export function freshCapDesktopVersion() {
 	const version = process.env.FRESH_CAP_DESKTOP_VERSION?.trim();
-	if (!version || !/^\d+\.\d+\.\d+(?:-preview\.[1-9]\d*)?$/.test(version)) {
-		return null;
-	}
+	return version && /^\d+\.\d+\.\d+(?:-preview\.[1-9]\d*)?$/.test(version)
+		? version
+		: null;
+}
 
+export function pinnedFreshCapInstallers() {
+	const version = freshCapDesktopVersion();
+	if (!version) return null;
 	return releasePlatforms.map((platform) => {
 		const [label, filename] = selfHostedInstallers[platform];
 		return {

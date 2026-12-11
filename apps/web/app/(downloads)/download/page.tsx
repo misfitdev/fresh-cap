@@ -1,20 +1,31 @@
 import { buildEnv } from "@cap/env";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { SelfHostedInstallerList } from "@/components/download/SelfHostedInstallerList";
+import { SelfHostedDownload } from "@/components/download/SelfHostedInstallerList";
 import { DownloadPage } from "@/components/pages/DownloadPage";
 import { buildMarketingMetadata } from "@/lib/og/url";
-import { listSelfHostedInstallers } from "@/lib/self-hosted-downloads";
+import {
+	freshCapDesktopVersion,
+	listSelfHostedInstallers,
+} from "@/lib/self-hosted-downloads";
 import { nativeDesktopReleaseIsLive } from "@/utils/native-release";
 import { getGitHubReleases } from "@/utils/releases";
 import { createBreadcrumbSchema } from "@/utils/web-schema";
+import MarketingLayout from "../../(site)/layout";
+import "./self-hosted-download.css";
 
-export const metadata: Metadata = buildMarketingMetadata({
-	title: "Download — Fresh Cap",
-	path: "/download",
-	ogTitle: "Download Cap for macOS, Windows, Linux & Chrome",
-	ogTag: "Download",
-});
+export const metadata: Metadata =
+	buildEnv.NEXT_PUBLIC_IS_CAP === "true"
+		? buildMarketingMetadata({
+				title: "Download — Fresh Cap",
+				path: "/download",
+				ogTitle: "Download Cap for macOS, Windows, Linux & Chrome",
+				ogTag: "Download",
+			})
+		: {
+				title: "Download Fresh Cap",
+				description: "Download Fresh Cap for Apple Silicon and Windows x64.",
+			};
 
 export const revalidate = 60;
 
@@ -54,22 +65,16 @@ export default async function App() {
 		await connection();
 		const installers = await listSelfHostedInstallers();
 		return (
-			<main className="wrapper wrapper-sm py-24">
-				<h1 className="text-3xl font-semibold">Download Fresh Cap</h1>
-				{installers.length ? (
-					<SelfHostedInstallerList installers={installers} />
-				) : (
-					<p className="mt-4 text-gray-11">
-						No desktop installers have been published on this server yet.
-					</p>
-				)}
-			</main>
+			<SelfHostedDownload
+				installers={installers}
+				version={freshCapDesktopVersion()}
+			/>
 		);
 	}
 
 	const releases = await getGitHubReleases().catch(() => []);
 	return (
-		<>
+		<MarketingLayout>
 			<script type="application/ld+json">
 				{JSON.stringify(breadcrumbSchema)}
 			</script>
@@ -77,6 +82,6 @@ export default async function App() {
 				{JSON.stringify(downloadPageSchema)}
 			</script>
 			<DownloadPage nativeReleaseLive={nativeDesktopReleaseIsLive(releases)} />
-		</>
+		</MarketingLayout>
 	);
 }

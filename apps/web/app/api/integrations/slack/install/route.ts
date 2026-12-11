@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@cap/database/auth/session";
+import { hasIntegrationEncryptionKey } from "@cap/database/integration-app-credentials";
 import { serverEnv } from "@cap/env";
 import {
 	HttpApi,
@@ -10,11 +11,7 @@ import {
 import { Effect, Layer } from "effect";
 import { requireOrganizationSettingsManager } from "@/actions/organization/authorization";
 import { apiToHandler } from "@/lib/server";
-import {
-	buildSlackInstallUrl,
-	getSlackConfig,
-	isSlackIntegrationConfigured,
-} from "@/lib/slack/client";
+import { buildSlackInstallUrl, getSlackConfig } from "@/lib/slack/client";
 import { createSlackOAuthState } from "@/lib/slack/oauth-state";
 
 class Api extends HttpApi.make("CapSlackInstallApi").add(
@@ -36,10 +33,10 @@ const ApiLive = HttpApiBuilder.api(Api).pipe(
 						signInUrl.searchParams.set("next", settingsPath);
 						return HttpServerResponse.redirect(signInUrl, { status: 302 });
 					}
-					const config = getSlackConfig();
+					const config = yield* Effect.tryPromise(getSlackConfig);
 					if (
 						!config ||
-						!isSlackIntegrationConfigured() ||
+						!hasIntegrationEncryptionKey() ||
 						!user.activeOrganizationId
 					) {
 						const url = new URL(settingsPath, serverEnv().WEB_URL);

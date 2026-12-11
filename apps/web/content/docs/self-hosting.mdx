@@ -72,6 +72,10 @@ MINIO_ROOT_PASSWORD=your-minio-password
 
 Browsers upload recordings straight to the storage bucket. If you point Cap at your own S3-compatible bucket instead of the bundled MinIO, configure the bucket's CORS for your Cap URL and expose the `ETag` response header (see the CORS sections for [AWS S3](/docs/s3-config/aws-s3#configure-cors) and [Cloudflare R2](/docs/s3-config/cloudflare-r2#prepare-r2)). Without `ETag`, recordings from the web recorder and the Chrome extension fail to upload.
 
+Owners and admins can see the bucket configured through `CAP_AWS_BUCKET` under
+**Organization settings → Integrations → S3-Compatible Storage**. Change the
+server-managed bucket through the deployment configuration.
+
 ### Host desktop installers
 
 Release images link to their matching GitHub installers at `/download`.
@@ -332,6 +336,20 @@ serves Claude and Gemini models, so you must also override `AI_MODEL` and
 `AI_STREAM_MODEL` (the defaults are OpenAI-family models that are US-only).
 
 ### Google OAuth
+
+On a single-workspace self-hosted server, owners and admins can save Drive and
+Slack OAuth app credentials under **Organization settings → Integrations**.
+Create the OAuth app in the provider console and use the URLs shown in the
+settings. Fresh Cap encrypts the credentials using the database encryption key.
+Drive credentials saved here apply to storage only. Keep the existing Drive
+client ID when rotating a client secret for a connected Drive.
+
+On servers with multiple workspaces, the operator manages shared app credentials
+through the server environment. For Drive storage, use `GOOGLE_DRIVE_CLIENT_ID`
+and `GOOGLE_DRIVE_CLIENT_SECRET`. Existing deployments can continue to use their
+Google sign-in credentials for Drive. For Slack, use `SLACK_CLIENT_ID`,
+`SLACK_CLIENT_SECRET`, and `SLACK_SIGNING_SECRET`. Use the following variables
+for Google sign-in:
 
 ```bash
 GOOGLE_CLIENT_ID=your-client-id
