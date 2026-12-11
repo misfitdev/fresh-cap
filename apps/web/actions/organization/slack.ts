@@ -1,9 +1,10 @@
 "use server";
 
 import { getCurrentUser } from "@cap/database/auth/session";
+import { hasIntegrationEncryptionKey } from "@cap/database/integration-app-credentials";
 import type { Organisation } from "@cap/web-domain";
 import { revalidatePath } from "next/cache";
-import { isSlackIntegrationConfigured } from "@/lib/slack/client";
+import { getSlackConfig } from "@/lib/slack/client";
 import {
 	deleteSlackInstallation,
 	listSlackInstallations,
@@ -25,8 +26,10 @@ export const getOrganizationSlackSettings = async (
 	organizationId: Organisation.OrganisationId,
 ) => {
 	await requireSlackSettingsManager(organizationId);
+	const config = hasIntegrationEncryptionKey() ? await getSlackConfig() : null;
 	return {
-		configured: isSlackIntegrationConfigured(),
+		configured: Boolean(config),
+		clientId: config?.clientId ?? null,
 		installations: await listSlackInstallations(organizationId),
 	};
 };

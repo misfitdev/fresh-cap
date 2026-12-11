@@ -92,6 +92,8 @@ function createServerEnv() {
 			// Provide these to allow Google login
 			GOOGLE_CLIENT_ID: z.string().optional(),
 			GOOGLE_CLIENT_SECRET: z.string().optional(),
+			GOOGLE_DRIVE_CLIENT_ID: z.string().optional(),
+			GOOGLE_DRIVE_CLIENT_SECRET: z.string().optional(),
 
 			APPLE_CLIENT_ID: z.string().optional(),
 			APPLE_CLIENT_SECRET: z.string().optional(),
