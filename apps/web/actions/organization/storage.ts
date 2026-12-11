@@ -6,6 +6,7 @@ import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
 import { decrypt, encrypt } from "@cap/database/crypto";
 import { nanoId } from "@cap/database/helpers";
+import { getIntegrationAppCredentials } from "@cap/database/integration-app-credentials";
 import {
 	organizations,
 	s3Buckets,
@@ -39,6 +40,10 @@ import {
 	publicOnlyS3Agents,
 } from "@/lib/s3-endpoint-policy";
 import { runPromise } from "@/lib/server";
+import {
+	getServerStorageBucket,
+	serverManagedBucketMessage,
+} from "@/lib/server-storage-bucket";
 import { requireOrganizationSettingsManager } from "./authorization";
 
 const googleDriveProvider = "googleDrive";
@@ -56,6 +61,7 @@ export type OrganizationStorageSettings = {
 	activeProvider: OrganizationStorageProvider | null;
 	googleOAuthClientId: string | null;
 	googlePickerApiKey: string | null;
+	serverBucket?: NonNullable<ReturnType<typeof getServerStorageBucket>> | null;
 	s3: {
 		configured: boolean;
 		provider: string;
@@ -367,13 +373,19 @@ export async function getOrganizationStorageSettings(
 ): Promise<OrganizationStorageSettings> {
 	const { organization } =
 		await requireOrganizationStorageManager(organizationId);
-	const [bucket, drive, activeDrive] = await Promise.all([
+	const [bucket, drive, activeDrive, driveCredentials] = await Promise.all([
 		getOrganizationBucket(organizationId),
 		getOrganizationDrive(organizationId),
 		getActiveOrganizationDrive(organizationId),
+		getIntegrationAppCredentials("googleDrive"),
 	]);
 	const driveConfig = drive ? await parseDriveConfig(drive) : null;
-	const activeProvider = activeDrive ? "googleDrive" : bucket ? "s3" : null;
+	const serverBucket = getServerStorageBucket();
+	const activeProvider = activeDrive
+		? "googleDrive"
+		: bucket || serverBucket
+			? "s3"
+			: null;
 
 	return {
 		organization: {
@@ -381,8 +393,9 @@ export async function getOrganizationStorageSettings(
 			name: organization.name,
 		},
 		activeProvider,
-		googleOAuthClientId: process.env.GOOGLE_CLIENT_ID ?? null,
+		googleOAuthClientId: driveCredentials?.clientId ?? null,
 		googlePickerApiKey: process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY ?? null,
+		serverBucket,
 		s3: bucket ? await decryptS3Config(bucket, false) : null,
 		googleDrive:
 			drive && driveConfig
@@ -406,6 +419,9 @@ export async function saveOrganizationS3Config(input: S3ConfigInput) {
 	const { user } = await requireOrganizationStorageManager(
 		input.organizationId,
 	);
+	if (getServerStorageBucket()) {
+		throw new Error(serverManagedBucketMessage);
+	}
 	const clientIp = await getRequestClientIp();
 	const logAttempt = (rejection: CustomStorageSaveRejection["reason"] | null) =>
 		logCustomStorageAttempt({
@@ -532,7 +548,8 @@ export async function setOrganizationStorageProvider({
 
 	if (provider === "s3") {
 		const bucket = await getOrganizationBucket(organizationId);
-		if (!bucket) throw new Error("S3 is not configured");
+		if (!bucket && !getServerStorageBucket())
+			throw new Error("S3 is not configured");
 		await db()
 			.update(storageIntegrations)
 			.set({ active: false })
@@ -570,7 +587,7 @@ export async function connectOrganizationGoogleDrive(
 ) {
 	const { user } = await requireOrganizationStorageManagerPro(organizationId);
 	const state = createGoogleDriveState(user.id, organizationId);
-	return { url: getGoogleDriveAuthUrl({ state }) };
+	return { url: await getGoogleDriveAuthUrl({ state }) };
 }
 
 export async function disconnectOrganizationGoogleDrive(
@@ -617,7 +634,8 @@ export async function getOrganizationGoogleDrivePickerToken(
 
 	return {
 		accessToken,
-		clientId: process.env.GOOGLE_CLIENT_ID ?? null,
+		clientId:
+			(await getIntegrationAppCredentials("googleDrive"))?.clientId ?? null,
 		apiKey: process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY ?? null,
 	};
 }

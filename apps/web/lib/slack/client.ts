@@ -1,3 +1,4 @@
+import { getIntegrationAppCredentials } from "@cap/database/integration-app-credentials";
 import { serverEnv } from "@cap/env";
 
 export const SLACK_BOT_SCOPES = [
@@ -53,30 +54,20 @@ const parseSlackResponse = async (response: Response) => {
 	return value as SlackApiResponse & Record<string, unknown>;
 };
 
-export const getSlackConfig = (): SlackConfig | null => {
-	const env = serverEnv();
-	if (
-		!env.SLACK_CLIENT_ID ||
-		!env.SLACK_CLIENT_SECRET ||
-		!env.SLACK_SIGNING_SECRET
-	) {
-		return null;
-	}
+export const getSlackConfig = async (): Promise<SlackConfig | null> => {
+	const credentials = await getIntegrationAppCredentials("slack");
+	if (!credentials?.signingSecret) return null;
 
 	return {
-		clientId: env.SLACK_CLIENT_ID,
-		clientSecret: env.SLACK_CLIENT_SECRET,
-		signingSecret: env.SLACK_SIGNING_SECRET,
+		clientId: credentials.clientId,
+		clientSecret: credentials.clientSecret,
+		signingSecret: credentials.signingSecret,
 		redirectUrl: new URL(
 			"/api/integrations/slack/callback",
-			env.WEB_URL,
+			serverEnv().WEB_URL,
 		).toString(),
 	};
 };
-
-export const isSlackIntegrationConfigured = () =>
-	getSlackConfig() !== null &&
-	/^(?:[0-9a-f]{32}){1,2}$/i.test(serverEnv().DATABASE_ENCRYPTION_KEY ?? "");
 
 export const buildSlackInstallUrl = ({
 	config,
