@@ -678,8 +678,9 @@ export function isValidImportSpaceName(spaceName: string) {
 export async function getOrganizationMemberByEmail(
 	orgId: Organisation.OrganisationId,
 	email: string,
+	reader: Pick<LoomImportTransaction, "select"> = db(),
 ) {
-	const [member] = await db()
+	const [member] = await reader
 		.select({
 			userId: organizationMembers.userId,
 			email: users.email,
