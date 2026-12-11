@@ -321,6 +321,27 @@ jobs:
           umask 077
           printf '%s\n' "$APPLE_API_KEY_FILE" > "$RUNNER_TEMP/cap-notary.p8"
 
+      - uses: apple-actions/import-codesign-certs@8f3fb608891dd2244cdab3d69cd68c0d37a7fe93 # v2
+        if: runner.os == 'macOS'
+        with:
+          keychain: ${{ runner.temp }}/fresh-cap-signing
+          p12-file-base64: ${{ secrets.APPLE_CERTIFICATE }}
+          p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+
+      - name: Sign the bundled ONNX Runtime library
+        if: runner.os == 'macOS'
+        run: |
+          keychain="$RUNNER_TEMP/fresh-cap-signing.keychain"
+          identity="$(security find-identity -v -p codesigning "$keychain" |
+            sed -nE 's/^[[:space:]]*[0-9]+\) ([[:xdigit:]]{40}) "Developer ID Application:.*"$/\1/p')"
+          if [[ ! "$identity" =~ ^[[:xdigit:]]{40}$ ]]; then
+            echo "::error::Expected one Developer ID Application identity in the release keychain."
+            exit 1
+          fi
+          library=target/native-deps/onnxruntime/lib/libonnxruntime.dylib
+          codesign --force --timestamp --keychain "$keychain" --sign "$identity" "$library"
+          codesign --verify --strict "$library"
+
       - name: Package desktop installer
         shell: bash
         env:
@@ -369,6 +390,11 @@ jobs:
           grep -Eq '^Authority=Developer ID Application:' <<< "$signature"
           grep -Eq 'flags=.*runtime' <<< "$signature"
           codesign --verify --deep --strict "$app"
+          library="$app/Contents/Resources/onnxruntime/lib/libonnxruntime.dylib"
+          codesign --verify --strict "$library"
+          library_signature="$(codesign -dv --verbose=4 "$library" 2>&1)"
+          grep -Eq '^Authority=Developer ID Application:' <<< "$library_signature"
+          grep -Eq '^Timestamp=' <<< "$library_signature"
           xcrun stapler validate "$app"
           spctl --assess --type execute "$app"
           codesign --verify "$dmg"
