@@ -11,6 +11,7 @@ vi.mock("hooks/useDetectPlatform", () => ({ useDetectPlatform: detect }));
 const installers = [
 	{ platform: "macos-arm64", label: "Apple Silicon", href: "/mac" },
 	{ platform: "windows", label: "Windows", href: "/windows" },
+	{ platform: "linux-deb", label: "Linux", href: "/linux" },
 ];
 
 afterEach(() => {
@@ -42,7 +43,8 @@ it.each([
 		]);
 		if (expected) {
 			expect(links[0]?.getAttribute("href")).toBe(expected);
-			expect(links[0]?.parentElement?.textContent).toContain("Recommended");
+			expect(links[0]?.closest("li")?.textContent).toContain("Recommended");
+			expect(links[0]?.dataset.primary).toBe("true");
 		} else {
 			expect(container.textContent).not.toContain("Recommended");
 		}
