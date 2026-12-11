@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
 	setError: vi.fn(),
 }));
 
+vi.mock("@/lib/server", () => ({ runPromise: vi.fn() }));
+
 vi.mock("@/lib/video-processing", () => ({
 	transitionVideoToProcessing: mocks.transition,
 	setVideoProcessingError: mocks.setError,

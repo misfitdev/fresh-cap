@@ -266,7 +266,7 @@ async function inspectVideo(
 			record.video.id !== videoId ||
 			record.video.ownerId !== owner.userId ||
 			record.video.public ||
-			record.upload?.total !== input.size)
+			(record.upload && record.upload.total !== input.size))
 	) {
 		throw new LoomMigrationError(
 			"This Loom ID already has a conflicting Cap import. Review the existing import before continuing.",
@@ -350,16 +350,21 @@ export async function stagedLoomImport(input: typeof stagedLoomPayload.Type) {
 			input,
 		);
 		const info = { organization: org.name, videoId, owner: owner.email };
+		const phase = upload?.phase ?? (video ? "complete" : "unregistered");
 		if (input.action === "status") {
-			return { result: { ...info, status: upload?.phase ?? "unregistered" } };
+			return { result: { ...info, status: phase } };
 		}
 
 		await restorePaths(tx, org, input.placements, false, videoId);
-		if (upload && !["uploading", "error"].includes(upload.phase)) {
+		if (
+			phase === "complete" ||
+			phase === "processing" ||
+			phase === "generating_thumbnail"
+		) {
 			if (input.action === "complete") {
 				await restorePaths(tx, org, input.placements, true, videoId);
 			}
-			return { result: { ...info, status: upload.phase } };
+			return { result: { ...info, status: phase } };
 		}
 
 		if (
