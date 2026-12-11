@@ -59,11 +59,24 @@ gh workflow run docker-build-web.yml --repo misfitdev/fresh-cap --ref fresh \
   -f tag=0.6.4-preview.3-web.1 -f fresh_desktop_version=0.6.4-preview.3
 ```
 
-Fresh Cap installers use a separate app profile. Set your self-hosted server
-in **Settings → General** before signing in. Install updates manually from
-Fresh Cap releases. The macOS builds are ad-hoc signed and require Developer ID
-signing and notarization for a normal public rollout. The Windows build
-requires Authenticode signing for a signed rollout.
+Fresh Cap installers install **Cap** with a separate app profile. Set your
+self-hosted server in **Settings → General** before signing in. Install updates
+manually from Fresh Cap releases. The Windows installer is unsigned.
+
+The release workflow requires a Developer ID Application certificate and an
+App Store Connect team API key from the signing team's Apple account. Configure
+these GitHub Actions secrets before dispatching a release.
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_CERTIFICATE` | Base64-encoded password-protected `.p12` containing the Developer ID Application certificate and private key |
+| `APPLE_CERTIFICATE_PASSWORD` | Password for the `.p12` export |
+| `APPLE_API_KEY` | App Store Connect team API key ID |
+| `APPLE_API_ISSUER` | App Store Connect issuer ID |
+| `APPLE_API_KEY_FILE` | Contents of the App Store Connect team API key `.p8` file |
+
+CI checks the app signature and verifies the stapled notarization tickets for
+the app and disk image before uploading the macOS installer.
 
 ## Why Cap
 
