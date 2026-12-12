@@ -13,16 +13,21 @@ if [[ "$version" =~ ^($base_pattern)-preview\.([1-9][0-9]*)$ ]]; then
     echo "::error::Could not identify the latest stable upstream Cap version."
     exit 1
   fi
-  preview_base="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
-  if [[ "$base_version" != "$preview_base" || "$preview_base" != "$source_version" ]]; then
-    echo "::error::The preview must use the next upstream patch ($preview_base) and match the desktop source ($source_version)."
+  latest_version="${upstream_tag#cap-v}"
+  IFS=. read -r latest_major latest_minor latest_patch <<< "$latest_version"
+  IFS=. read -r base_major base_minor base_patch <<< "$base_version"
+  if [[ "$base_version" != "$source_version" ]] ||
+    (( base_major < latest_major ||
+      (base_major == latest_major && base_minor < latest_minor) ||
+      (base_major == latest_major && base_minor == latest_minor && base_patch <= latest_patch) )); then
+    echo "::error::The preview must match the desktop source and be newer than upstream $latest_version."
     exit 1
   fi
   exit 0
 fi
 
 if [[ ! "$version" =~ ^$base_pattern$ ]]; then
-  echo "::error::Use an upstream stable version or a next-patch preview version such as 0.6.4-preview.1."
+  echo "::error::Use an upstream stable version or a newer source-version preview such as 0.7.0-preview.1."
   exit 1
 fi
 
