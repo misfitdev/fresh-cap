@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Fresh Cap stable or next-patch preview version.
+        description: Fresh Cap stable or newer source-version preview.
         required: true
         type: string
     secrets:
