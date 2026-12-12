@@ -33,10 +33,10 @@ version=0.6.3 # Use the upstream release version that matches the rebased source
 gh workflow run publish.yml --repo misfitdev/fresh-cap --ref fresh -f "fresh_version=$version"
 ```
 
-For a review release, use the next patch after the latest published upstream
-version, with a `-preview.N` suffix. For example, after upstream publishes
-`0.6.3`, use `0.6.4-preview.1` when `fresh` declares `0.6.4`. Increment `N` for
-later review builds of that version.
+For a review release, use the desktop source version with a `-preview.N` suffix.
+The source version must be newer than the latest published upstream release.
+For example, use `0.7.0-preview.1` when `fresh` declares `0.7.0` and the latest
+upstream release is `0.6.3`. Increment `N` for later review builds of that version.
 
 The workflow publishes review builds as GitHub prereleases and prepares
 stable builds as drafts. Both include a macOS disk image for Apple Silicon,
