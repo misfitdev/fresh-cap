@@ -260,9 +260,12 @@ jobs:
             extension=.exe
             native_deps=(
               target/ffmpeg/bin/*.dll
+              target/ffmpeg/LICENSE
+              target/ffmpeg/README.txt
               target/native-deps/dxc/*.dll
               target/native-deps/dxc/LICENSE-*.txt
               target/native-deps/onnxruntime/lib/*.dll
+              target/native-deps/onnxruntime/lib/ThirdPartyNotices.txt
               target/native-deps/vcruntime/*.dll
             )
           fi
