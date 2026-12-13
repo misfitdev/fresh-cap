@@ -19,15 +19,15 @@ if [[ "$version" =~ ^($base_pattern)-preview\.([1-9][0-9]*)$ ]]; then
   if [[ "$base_version" != "$source_version" ]] ||
     (( base_major < latest_major ||
       (base_major == latest_major && base_minor < latest_minor) ||
-      (base_major == latest_major && base_minor == latest_minor && base_patch <= latest_patch) )); then
-    echo "::error::The preview must match the desktop source and be newer than upstream $latest_version."
+      (base_major == latest_major && base_minor == latest_minor && base_patch < latest_patch) )); then
+    echo "::error::The preview must match the desktop source and not be older than upstream $latest_version."
     exit 1
   fi
   exit 0
 fi
 
 if [[ ! "$version" =~ ^$base_pattern$ ]]; then
-  echo "::error::Use an upstream stable version or a newer source-version preview such as 0.7.0-preview.1."
+  echo "::error::Use an upstream stable version or a source-version preview such as 0.7.0-preview.1."
   exit 1
 fi
 
