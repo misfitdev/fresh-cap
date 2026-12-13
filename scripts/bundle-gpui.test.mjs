@@ -320,6 +320,24 @@ test("the licence texts the macOS and Windows bundles ship are committed", () =>
 	}
 });
 
+test("Fresh Cap release archives include generated native bundle resources", () => {
+	const workflow = readFileSync(
+		new URL("../.github/workflows/fresh-release.yml", import.meta.url),
+		"utf8",
+	);
+	const archives = [...workflow.matchAll(/native_deps=\(([\s\S]*?)\n\s*\)/g)];
+	assert.equal(archives.length, 2);
+	for (const [index, platform] of ["darwin", "win32"].entries()) {
+		for (const source of Object.keys(
+			gpuiPlatformConfig(platform).bundle.resources,
+		)) {
+			if (source.startsWith("../../target/")) {
+				assert.ok(archives[index][1].includes(source.slice(6)), source);
+			}
+		}
+	}
+});
+
 test("Windows rejects stale FFmpeg DLLs and changed package files", async (t) => {
 	const root = mkdtempSync(path.join(tmpdir(), "cap-ffmpeg-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
