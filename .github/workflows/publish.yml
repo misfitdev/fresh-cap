@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       fresh_version:
-        description: "Published upstream stable version or newer source-version preview"
+        description: "Published upstream stable version or source-version preview"
         required: false
         type: string
       interactionId:
