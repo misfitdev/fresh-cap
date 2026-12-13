@@ -34,7 +34,7 @@ gh workflow run publish.yml --repo misfitdev/fresh-cap --ref fresh -f "fresh_ver
 ```
 
 For a review release, use the desktop source version with a `-preview.N` suffix.
-The source version must be newer than the latest published upstream release.
+The source version must be at least the latest published upstream release.
 For example, use `0.7.0-preview.1` when `fresh` declares `0.7.0` and the latest
 upstream release is `0.6.3`. Increment `N` for later review builds of that version.
 
