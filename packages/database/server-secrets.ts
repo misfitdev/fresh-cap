@@ -14,7 +14,8 @@ export type ServerSecretPurpose =
 	| "og-image"
 	| "sso-login-intent"
 	| "step-up-code"
-	| "storage-object-token";
+	| "storage-object-token"
+	| "video-email-cookie";
 
 export type ServerSecret = string | Buffer;
 

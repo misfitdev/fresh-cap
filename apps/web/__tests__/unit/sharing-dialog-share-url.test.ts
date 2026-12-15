@@ -19,6 +19,10 @@ const mocks = vi.hoisted(() => ({
 	writeText: vi.fn<(text: string) => Promise<void>>(),
 }));
 
+vi.mock("@/actions/videos/email-gate", () => ({
+	getVideoEmailGate: async () => false,
+	unlockVideoWithEmail: vi.fn(),
+}));
 vi.mock("@cap/env", () => mocks.env);
 vi.mock("@/actions/caps/share", () => ({ shareCap: vi.fn() }));
 vi.mock("@/actions/videos/password", () => ({

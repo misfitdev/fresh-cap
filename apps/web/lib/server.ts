@@ -31,6 +31,7 @@ import { Cause, Effect, Exit, Layer, ManagedRuntime } from "effect";
 import { allowedOrigins } from "@/utils/cors";
 import { getVerifiedPasswordHashes } from "./password-cookie";
 import { layerTracer } from "./tracing";
+import { getVideoEmailUnlocks } from "./video-email-cookie";
 
 const CookiePasswordAttachmentLive = Layer.effect(
 	Video.VideoPasswordAttachment,
@@ -38,6 +39,20 @@ const CookiePasswordAttachmentLive = Layer.effect(
 		const passwords = yield* Effect.promise(getVerifiedPasswordHashes);
 		return { passwords };
 	}),
+);
+
+const ViewerAttachmentsLive = Layer.merge(
+	CookiePasswordAttachmentLive,
+	Layer.effect(
+		Video.VideoEmailAttachment,
+		Effect.gen(function* () {
+			const entries = yield* Effect.promise(getVideoEmailUnlocks);
+			return {
+				hasUnlock: (videoId, version) =>
+					entries.some(([id, token]) => id === videoId && token === version),
+			};
+		}),
+	),
 );
 
 export const Dependencies = Layer.mergeAll(
@@ -68,7 +83,7 @@ export const runPromise = <A, E>(
 	effect: Effect.Effect<A, E, Layer.Layer.Success<typeof Dependencies>>,
 ) =>
 	EffectRuntime.runPromiseExit(
-		effect.pipe(Effect.provide(CookiePasswordAttachmentLive)),
+		effect.pipe(Effect.provide(ViewerAttachmentsLive)),
 	).then((res) => {
 		if (Exit.isFailure(res)) {
 			if (Cause.isDieType(res.cause)) throw res.cause.defect;
@@ -82,7 +97,7 @@ export const runPromiseExit = <A, E>(
 	effect: Effect.Effect<A, E, Layer.Layer.Success<typeof Dependencies>>,
 ) =>
 	EffectRuntime.runPromiseExit(
-		effect.pipe(Effect.provide(CookiePasswordAttachmentLive)),
+		effect.pipe(Effect.provide(ViewerAttachmentsLive)),
 	).then((res) => {
 		if (Exit.isFailure(res) && Cause.isDieType(res.cause))
 			throw res.cause.defect;
@@ -109,7 +124,7 @@ export const apiToHandler = (
 		Layer.merge(HttpServer.layerContext),
 		Layer.provide(cors),
 		Layer.provide(
-			HttpApiBuilder.middleware(Effect.provide(CookiePasswordAttachmentLive)),
+			HttpApiBuilder.middleware(Effect.provide(ViewerAttachmentsLive)),
 		),
 		Layer.provide(layerTracer),
 		Layer.provideMerge(Dependencies),

@@ -46,11 +46,17 @@ const emptySettings: Required<ViewerSettings> = {
 	disableComments: false,
 };
 
+export function isPublicVideoFeedbackDisabled(isPublic: boolean | undefined) {
+	return isPublic === true && process.env.NEXT_PUBLIC_IS_CAP !== "true";
+}
+
 export function resolveEffectiveVideoRules({
+	isPublic,
 	videoSettings,
 	organizationSettings,
 	spaces,
 }: {
+	isPublic?: boolean;
 	videoSettings?: ViewerSettings | null;
 	organizationSettings?: ViewerSettings | null;
 	spaces: SpaceRuleInput[];
@@ -72,6 +78,11 @@ export function resolveEffectiveVideoRules({
 			settings[key] =
 				videoSettings?.[key] ?? organizationSettings?.[key] ?? false;
 		}
+	}
+
+	if (isPublicVideoFeedbackDisabled(isPublic)) {
+		settings.disableComments = true;
+		settings.disableReactions = true;
 	}
 
 	const inheritedPasswordSources = spaces

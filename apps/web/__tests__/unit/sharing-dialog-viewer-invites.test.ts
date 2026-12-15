@@ -15,6 +15,10 @@ const mocks = vi.hoisted(() => ({
 	toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
 
+vi.mock("@/actions/videos/email-gate", () => ({
+	getVideoEmailGate: async () => false,
+	unlockVideoWithEmail: vi.fn(),
+}));
 vi.mock("@/actions/caps/share", () => ({ shareCap: vi.fn() }));
 vi.mock("@/actions/videos/password", () => ({
 	setVideoPassword: vi.fn(),

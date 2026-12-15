@@ -42,6 +42,9 @@ export class Video extends Schema.Class<Video>("Video")({
 	orgId: OrganisationId,
 	name: Schema.String,
 	public: Schema.Boolean,
+	emailGateVersion: Schema.optional(Schema.NullOr(Schema.String)),
+	linkGateVersion: Schema.optional(Schema.NullOr(Schema.String)),
+	hasPassword: Schema.optional(Schema.Boolean),
 	source: Schema.Struct({
 		outputKey: Schema.optional(Schema.String),
 		audioLevelOutputKey: Schema.optional(Schema.String),
@@ -339,6 +342,15 @@ export function normalizeSegmentEntry(
 export class VideoPasswordAttachment extends Context.Tag(
 	"VideoPasswordAttachment",
 )<VideoPasswordAttachment, { passwords: ReadonlyArray<string> }>() {}
+
+export const VIDEO_EMAIL_REQUIRED = "video_email_required";
+export const VIDEO_EMAIL_OR_PASSWORD_REQUIRED =
+	"video_email_or_password_required";
+
+export class VideoEmailAttachment extends Context.Tag("VideoEmailAttachment")<
+	VideoEmailAttachment,
+	{ hasUnlock: (videoId: VideoId, version: string) => boolean }
+>() {}
 
 export class VerifyVideoPasswordError extends Schema.TaggedError<VerifyVideoPasswordError>()(
 	"VerifyVideoPasswordError",

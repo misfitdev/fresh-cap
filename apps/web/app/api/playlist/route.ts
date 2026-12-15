@@ -159,6 +159,16 @@ const ApiLive = HttpApiBuilder.api(Api).pipe(
 								requestHost,
 							),
 							Option.exists(viewer, (user) => user.id === video.ownerId),
+						).pipe(
+							Effect.map((response) =>
+								video.emailGateVersion
+									? HttpServerResponse.setHeader(
+											response,
+											"Cache-Control",
+											"private, no-store",
+										)
+									: response,
+							),
 						);
 					}).pipe(
 						provideOptionalAuth,

@@ -47,6 +47,11 @@ function createServerEnv() {
 				.describe(
 					"Domain verification token served at /.well-known/openai-apps-challenge",
 				),
+			VIEWER_EMAIL_SHEET_ID: z.string().optional(),
+			VIEWER_EMAIL_SHEET_ORG_ID: z.string().optional(),
+			VIEWER_EMAIL_SHEET_CLIENT_ID: z.string().optional(),
+			VIEWER_EMAIL_SHEET_CLIENT_SECRET: z.string().optional(),
+			VIEWER_EMAIL_SHEET_REFRESH_TOKEN: z.string().optional(),
 			CAP_INFRA_BILLING_EMAILS: boolString(false).describe(
 				"Sends the Cap Infra out of credit and failed auto top-up emails when set to 'true'",
 			),
@@ -192,6 +197,7 @@ function createServerEnv() {
 				.string()
 				.optional()
 				.describe("Chrome Web Store extension id allowed to receive auth keys"),
+			CAP_REQUIRE_ACCOUNT_INVITE: boolString(false),
 			CAP_ALLOWED_SIGNUP_DOMAINS: z
 				.string()
 				.optional()

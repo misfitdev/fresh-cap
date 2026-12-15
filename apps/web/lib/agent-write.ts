@@ -690,6 +690,10 @@ export const updateAgentCap = Effect.fn("Agent.updateCap")(function* (input: {
 				.set({
 					name: title ?? video.name,
 					public: input.public ?? video.public,
+					linkGateVersion:
+						input.public !== undefined && input.public !== video.public
+							? nanoId()
+							: undefined,
 					updatedAt: now,
 					metadata:
 						title === undefined

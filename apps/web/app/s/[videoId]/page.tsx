@@ -27,6 +27,7 @@ import {
 	getCustomThumbnailKey,
 	getCustomThumbnailVersion,
 } from "@cap/web-backend/src/Storage/custom-thumbnail";
+import { isPublicVideoFeedbackDisabled } from "@cap/web-backend/src/Videos/EffectiveVideoRules";
 import { VideosPolicy } from "@cap/web-backend/src/Videos/VideosPolicy";
 import { Comment, type ImageUpload, type Policy, Video } from "@cap/web-domain";
 import { and, eq, type InferSelectModel, isNull, sql } from "drizzle-orm";
@@ -112,6 +113,7 @@ import {
 	PrivateVideoState,
 	SignInRequiredState,
 } from "./_components/AccessStates";
+import { EmailGate } from "./_components/EmailGate";
 import { PasswordGate } from "./_components/PasswordGate";
 import { PendingRecordingShare } from "./_components/PendingRecordingShare";
 import { ShareHeader } from "./_components/ShareHeader";
@@ -250,6 +252,16 @@ function PolicyDeniedView({
 	reason?: string;
 	videoId: Video.VideoId;
 }) {
+	if (
+		reason === Video.VIDEO_EMAIL_REQUIRED ||
+		reason === Video.VIDEO_EMAIL_OR_PASSWORD_REQUIRED
+	)
+		return (
+			<EmailGate
+				videoId={videoId}
+				allowPassword={reason === Video.VIDEO_EMAIL_OR_PASSWORD_REQUIRED}
+			/>
+		);
 	if (reason === "email_restriction_login_required") {
 		return <SignInRequiredState videoId={videoId} />;
 	}
@@ -277,16 +289,25 @@ const getShareVideoPageCatchers = (
 	searchParams: ShareVideoSearchParams,
 ) => ({
 	PolicyDenied: (e: Policy.PolicyDeniedError) =>
-		Effect.promise(async () =>
-			resolveRestrictedShareRedirect(await headers(), videoId, searchParams),
-		).pipe(
-			Effect.flatMap(
-				(redirectTo): Effect.Effect<JSX.Element | RestrictedShareRedirect> =>
-					redirectTo
-						? Effect.succeed({ redirectTo })
-						: renderPolicyDenied(videoId, e.reason),
-			),
-		),
+		e.reason === Video.VIDEO_EMAIL_REQUIRED ||
+		e.reason === Video.VIDEO_EMAIL_OR_PASSWORD_REQUIRED
+			? renderPolicyDenied(videoId, e.reason)
+			: Effect.promise(async () =>
+					resolveRestrictedShareRedirect(
+						await headers(),
+						videoId,
+						searchParams,
+					),
+				).pipe(
+					Effect.flatMap(
+						(
+							redirectTo,
+						): Effect.Effect<JSX.Element | RestrictedShareRedirect> =>
+							redirectTo
+								? Effect.succeed({ redirectTo })
+								: renderPolicyDenied(videoId, e.reason),
+					),
+				),
 	NoSuchElementException: () => renderNoSuchElement(awaitRecording),
 });
 
@@ -484,6 +505,8 @@ export default async function ShareVideoPage(props: PageProps<"/s/[videoId]">) {
 					owner: users,
 					ownerId: videos.ownerId,
 					password: videos.password,
+					emailGateVersion: videos.emailGateVersion,
+					linkGateVersion: videos.linkGateVersion,
 					organizationTombstoneAt: organizations.tombstoneAt,
 				})
 				.from(videos)
@@ -550,7 +573,7 @@ async function AuthorizedContent({
 }: {
 	video: Omit<
 		InferSelectModel<typeof videos>,
-		"password" | "settings" | "ownerId" | "archivedAt"
+		"password" | "settings" | "ownerId" | "archivedAt" | "linkGateVersion"
 	> & {
 		owner: InferSelectModel<typeof users>;
 		hasPassword: boolean;
@@ -824,75 +847,79 @@ async function AuthorizedContent({
 		return { customDomain: null, domainVerified: false };
 	})();
 
-	const commentsPromise = Effect.gen(function* () {
-		const db = yield* Database;
-		const imageUploads = yield* ImageUploads;
+	const commentsPromise = isPublicVideoFeedbackDisabled(video.public)
+		? Promise.resolve([])
+		: Effect.gen(function* () {
+				const db = yield* Database;
+				const imageUploads = yield* ImageUploads;
 
-		let toplLevelCommentId = Option.none<Comment.CommentId>();
+				let toplLevelCommentId = Option.none<Comment.CommentId>();
 
-		if (Option.isSome(replyId)) {
-			const [parentComment] = yield* db.use((db) =>
-				db
-					.select({ parentCommentId: comments.parentCommentId })
-					.from(comments)
-					.where(eq(comments.id, replyId.value))
-					.limit(1),
-			);
-			toplLevelCommentId = Option.fromNullable(parentComment?.parentCommentId);
-		}
+				if (Option.isSome(replyId)) {
+					const [parentComment] = yield* db.use((db) =>
+						db
+							.select({ parentCommentId: comments.parentCommentId })
+							.from(comments)
+							.where(eq(comments.id, replyId.value))
+							.limit(1),
+					);
+					toplLevelCommentId = Option.fromNullable(
+						parentComment?.parentCommentId,
+					);
+				}
 
-		const commentToBringToTheTop = Option.orElse(
-			toplLevelCommentId,
-			() => commentId,
-		);
+				const commentToBringToTheTop = Option.orElse(
+					toplLevelCommentId,
+					() => commentId,
+				);
 
-		return yield* db
-			.use((db) =>
-				db
-					.select({
-						id: comments.id,
-						content: comments.content,
-						timestamp: comments.timestamp,
-						type: comments.type,
-						authorId: comments.authorId,
-						videoId: comments.videoId,
-						createdAt: comments.createdAt,
-						updatedAt: comments.updatedAt,
-						parentCommentId: comments.parentCommentId,
-						mediaKey: comments.mediaKey,
-						mediaDuration: comments.mediaDuration,
-						mediaMeta: comments.mediaMeta,
-						authorName: users.name,
-						authorImage: users.image,
-					})
-					.from(comments)
-					.leftJoin(users, eq(comments.authorId, users.id))
-					.where(eq(comments.videoId, videoId))
-					.orderBy(
-						Option.match(commentToBringToTheTop, {
-							onSome: (commentId) =>
-								sql`CASE WHEN ${comments.id} = ${commentId} THEN 0 ELSE 1 END, ${comments.createdAt}`,
-							onNone: () => comments.createdAt,
-						}),
-					),
-			)
-			.pipe(
-				Effect.map((comments) =>
-					comments.map(
-						Effect.fn(function* (c) {
-							return Object.assign(c, {
-								authorImage: yield* Option.fromNullable(c.authorImage).pipe(
-									Option.map(imageUploads.resolveImageUrl),
-									Effect.transposeOption,
-									Effect.map(Option.getOrNull),
-								),
-							});
-						}),
-					),
-				),
-				Effect.flatMap(Effect.all),
-			);
-	}).pipe(EffectRuntime.runPromise);
+				return yield* db
+					.use((db) =>
+						db
+							.select({
+								id: comments.id,
+								content: comments.content,
+								timestamp: comments.timestamp,
+								type: comments.type,
+								authorId: comments.authorId,
+								videoId: comments.videoId,
+								createdAt: comments.createdAt,
+								updatedAt: comments.updatedAt,
+								parentCommentId: comments.parentCommentId,
+								mediaKey: comments.mediaKey,
+								mediaDuration: comments.mediaDuration,
+								mediaMeta: comments.mediaMeta,
+								authorName: users.name,
+								authorImage: users.image,
+							})
+							.from(comments)
+							.leftJoin(users, eq(comments.authorId, users.id))
+							.where(eq(comments.videoId, videoId))
+							.orderBy(
+								Option.match(commentToBringToTheTop, {
+									onSome: (commentId) =>
+										sql`CASE WHEN ${comments.id} = ${commentId} THEN 0 ELSE 1 END, ${comments.createdAt}`,
+									onNone: () => comments.createdAt,
+								}),
+							),
+					)
+					.pipe(
+						Effect.map((comments) =>
+							comments.map(
+								Effect.fn(function* (c) {
+									return Object.assign(c, {
+										authorImage: yield* Option.fromNullable(c.authorImage).pipe(
+											Option.map(imageUploads.resolveImageUrl),
+											Effect.transposeOption,
+											Effect.map(Option.getOrNull),
+										),
+									});
+								}),
+							),
+						),
+						Effect.flatMap(Effect.all),
+					);
+			}).pipe(EffectRuntime.runPromise);
 
 	const viewsPromise = getVideoViewCount(videoId).then((v) => v.count);
 
@@ -1042,6 +1069,7 @@ async function AuthorizedContent({
 	]);
 
 	const rules = resolveEffectiveVideoRules({
+		isPublic: video.public,
 		videoSettings: video.videoSettings,
 		organizationSettings: video.orgSettings,
 		spaces: sharedSpaces.filter((space) => space.id !== space.organizationId),

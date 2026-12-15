@@ -1,7 +1,7 @@
 import * as Db from "@cap/database/schema";
 import type { MySqlTable } from "drizzle-orm/mysql-core";
 import { Effect } from "effect";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
 
@@ -11,6 +11,7 @@ const organizationId = "organization";
 const mocks = vi.hoisted(() => ({
 	notify: vi.fn(async () => undefined),
 	state: {
+		isPublic: false,
 		videoSettings: null as Row | null,
 		organizationSettings: null as Row | null,
 		spaces: [] as Row[],
@@ -28,6 +29,7 @@ vi.mock("@cap/database", () => ({
 						: [
 								{
 									id: videoId,
+									isPublic: mocks.state.isPublic,
 									videoSettings: mocks.state.videoSettings,
 									organizationSettings: mocks.state.organizationSettings,
 								},
@@ -100,6 +102,7 @@ const canRecord = () =>
 	);
 
 beforeEach(() => {
+	mocks.state.isPublic = false;
 	mocks.state.videoSettings = null;
 	mocks.state.organizationSettings = null;
 	mocks.state.spaces = [];
@@ -107,7 +110,33 @@ beforeEach(() => {
 	mocks.notify.mockClear();
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("comment and reaction settings", () => {
+	it("rejects all feedback on public self-hosted videos even with explicit overrides", async () => {
+		vi.stubEnv("NEXT_PUBLIC_IS_CAP", undefined);
+		mocks.state.isPublic = true;
+		mocks.state.videoSettings = {
+			disableComments: false,
+			disableReactions: false,
+		};
+
+		await expect(post("text")).rejects.toThrow("disabled");
+		await expect(post("text", "parent")).rejects.toThrow("disabled");
+		await expect(post("emoji")).rejects.toThrow("disabled");
+		expect(await canRecord()).toBe(false);
+		expect(mocks.state.inserted).toEqual([]);
+		expect(mocks.notify).not.toHaveBeenCalled();
+	});
+
+	it("leaves hosted public feedback governed by the existing settings", async () => {
+		vi.stubEnv("NEXT_PUBLIC_IS_CAP", "true");
+		mocks.state.isPublic = true;
+		await post("text");
+		await post("emoji");
+		expect(mocks.state.inserted).toHaveLength(2);
+	});
+
 	it("posts when nothing is disabled", async () => {
 		await post("text");
 		await post("emoji");

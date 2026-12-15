@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 	spacePasswordRows: vi.fn(),
 }));
 
+vi.mock("@/lib/video-email-cookie", () => ({ setVideoEmailUnlock: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: mocks.headers }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@vercel/firewall", () => ({ checkRateLimit: mocks.checkRateLimit }));

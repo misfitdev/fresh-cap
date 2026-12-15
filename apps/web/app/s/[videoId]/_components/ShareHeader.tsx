@@ -766,15 +766,16 @@ export const ShareHeader = ({
 				className="flex shrink-0 flex-wrap items-center justify-end gap-x-5 gap-y-2"
 			>
 				<div className="hidden items-center gap-5 md:flex">
-					{SIGNED_OUT_LINKS.map((link) => (
-						<a
-							key={link.href}
-							href={`${link.href}?ref=video_${data.id}`}
-							className="text-[13px] text-gray-10 transition-colors hover:text-gray-12"
-						>
-							{link.label}
-						</a>
-					))}
+					{buildEnv.NEXT_PUBLIC_IS_CAP === "true" &&
+						SIGNED_OUT_LINKS.map((link) => (
+							<a
+								key={link.href}
+								href={`${link.href}?ref=video_${data.id}`}
+								className="text-[13px] text-gray-10 transition-colors hover:text-gray-12"
+							>
+								{link.label}
+							</a>
+						))}
 				</div>
 				<div className="flex items-center gap-3">
 					<a
@@ -783,14 +784,16 @@ export const ShareHeader = ({
 					>
 						Log in
 					</a>
-					<Button
-						variant="dark"
-						size="xs"
-						href={`/signup?ref=video_${data.id}`}
-						className="h-8 rounded-full px-3 text-xs"
-					>
-						Get Cap free
-					</Button>
+					{buildEnv.NEXT_PUBLIC_IS_CAP === "true" && (
+						<Button
+							variant="dark"
+							size="xs"
+							href={`/signup?ref=video_${data.id}`}
+							className="h-8 rounded-full px-3 text-xs"
+						>
+							Get Cap free
+						</Button>
+					)}
 				</div>
 			</nav>
 		);

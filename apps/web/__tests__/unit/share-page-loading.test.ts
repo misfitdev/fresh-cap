@@ -32,6 +32,11 @@ const mocks = vi.hoisted(() => ({
 	>,
 }));
 
+vi.mock("@/actions/videos/password", () => ({ verifyVideoPassword: vi.fn() }));
+vi.mock("@/actions/videos/email-gate", () => ({
+	getVideoEmailGate: async () => false,
+	unlockVideoWithEmail: vi.fn(),
+}));
 vi.mock("@cap/database", () => ({ db: () => ({ select: mocks.select }) }));
 vi.mock("@cap/database/auth/session", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@cap/env", () => ({

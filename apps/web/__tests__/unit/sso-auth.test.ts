@@ -21,7 +21,7 @@ import {
 	MySqlTable,
 } from "drizzle-orm/mysql-core";
 import type { MySql2Database } from "drizzle-orm/mysql2";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DrizzleAdapter } from "../../../../packages/database/auth/drizzle-adapter";
 
 const mocks = vi.hoisted(() => ({
@@ -29,11 +29,13 @@ const mocks = vi.hoisted(() => ({
 	getOrganization: vi.fn(),
 	getConnection: vi.fn(),
 	stripe: vi.fn(),
+	requireInvite: false,
 }));
 
 vi.mock("@cap/database", () => ({ db: mocks.db }));
 vi.mock("@cap/env", () => ({
 	serverEnv: () => ({
+		CAP_REQUIRE_ACCOUNT_INVITE: mocks.requireInvite,
 		WORKOS_CLIENT_ID: "client_test",
 		WORKOS_API_KEY: "workos_test_secret",
 	}),
@@ -388,8 +390,12 @@ function makeFixture() {
 	};
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(() => {
+	vi.stubEnv("NEXT_PUBLIC_IS_CAP", "true");
 	vi.clearAllMocks();
+	mocks.requireInvite = false;
 	mocks.getOrganization.mockReset();
 	mocks.getConnection.mockReset();
 	mocks.stripe.mockReset().mockImplementation(() => {
@@ -874,6 +880,32 @@ describe("SSO membership provisioning", () => {
 });
 
 describe("SSO adapter provisioning", () => {
+	it("requires an admin invite for a new SSO account in invite-only mode", async () => {
+		mocks.requireInvite = true;
+		const fixture = makeFixture();
+		fixture.rows(Db.users).splice(0, 1);
+		const invites = fixture.rows(Db.organizationInvites);
+		const pending = invites.splice(0);
+		const identity = await validateSsoSignIn(PROFILE, PROFILE.id, CONTEXT);
+		const adapter = DrizzleAdapter(
+			fixture.client as unknown as MySql2Database,
+			{
+				getSsoIdentity: () => identity,
+			},
+		);
+		if (!adapter.createUser) throw new Error("Missing createUser");
+		const profile = { email: PROFILE.email, name: "Alex", emailVerified: null };
+
+		await expect(adapter.createUser(profile)).rejects.toThrow(
+			"administrator invitation",
+		);
+		expect(fixture.rows(Db.users)).toHaveLength(1);
+		fixture.rows(Db.organizationInvites).push(...pending);
+		await expect(adapter.createUser(profile)).resolves.toMatchObject({
+			email: PROFILE.email,
+		});
+	});
+
 	it("creates, links, then joins a new user without a personal organization or Stripe bootstrap", async () => {
 		const fixture = makeFixture();
 		fixture.rows(Db.users).splice(0, 1);

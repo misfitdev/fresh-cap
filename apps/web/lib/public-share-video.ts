@@ -18,6 +18,7 @@ export type PublicShareVideoCandidate = {
 	ownerName: string | null;
 	public: boolean;
 	hasPassword: boolean;
+	requiresEmail?: boolean;
 	hasInheritedPassword: boolean;
 	allowedEmailDomain: string | null;
 	linkOpenToAnyone: boolean;
@@ -41,6 +42,7 @@ export type PublicShareVideo = Omit<
 	PublicShareVideoCandidate,
 	| "public"
 	| "hasPassword"
+	| "requiresEmail"
 	| "hasInheritedPassword"
 	| "allowedEmailDomain"
 	| "linkOpenToAnyone"
@@ -54,6 +56,7 @@ export const isPublicShareVideoCandidateEligible = (
 ) =>
 	video.public &&
 	!video.hasPassword &&
+	!video.requiresEmail &&
 	!video.hasInheritedPassword &&
 	((video.allowedEmailDomain?.trim().length ?? 0) === 0 ||
 		video.linkOpenToAnyone) &&
@@ -74,6 +77,8 @@ export async function getPublicShareVideo(
 			ownerId: videos.ownerId,
 			ownerName: users.name,
 			public: videos.public,
+			requiresEmail:
+				sql<boolean>`${videos.emailGateVersion} IS NOT NULL`.mapWith(Boolean),
 			hasPassword: sql<boolean>`${videos.password} IS NOT NULL`.mapWith(
 				Boolean,
 			),

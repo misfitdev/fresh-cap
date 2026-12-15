@@ -9,7 +9,7 @@ import type {
 
 export type VideoData = Omit<
 	typeof videos.$inferSelect,
-	"ownerId" | "archivedAt"
+	"ownerId" | "archivedAt" | "emailGateVersion" | "linkGateVersion"
 > & {
 	owner: VideoOwner;
 	organizationMembers?: User.UserId[];

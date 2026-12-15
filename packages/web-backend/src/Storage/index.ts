@@ -218,6 +218,41 @@ const createDriveObjectUrl = (
 		}),
 	);
 
+const withViewerObjectUrls = <
+	Access extends (
+		| ReturnType<typeof makeS3Access>
+		| ReturnType<typeof makeGoogleDriveAccess>
+	) & { requiresViewerSession: boolean },
+>(
+	video: Video.Video,
+	access: Access,
+) => {
+	if (!access.requiresViewerSession) return access;
+
+	const objectUrl = (key: string, ttl?: number, download?: string) =>
+		Effect.sync(() => {
+			const token = createStorageObjectToken(
+				{ videoId: video.id, key, viewer: true, download },
+				ttl,
+			);
+			const params = new URLSearchParams({ videoId: video.id, key, token });
+			if (download) params.set("download", download);
+			return `${serverEnv().WEB_URL}/api/storage/object?${params}`;
+		});
+
+	return Object.assign({}, access, {
+		getSignedObjectUrl: (
+			key: string,
+			args?: Parameters<S3BucketAccess["getSignedObjectUrl"]>[1],
+		) => objectUrl(key, args?.expiresIn),
+		getSignedDownloadUrl: (
+			key: string,
+			fileName: string,
+			args?: Parameters<S3BucketAccess["getSignedDownloadUrl"]>[2],
+		) => objectUrl(key, args?.expiresIn, fileName),
+	});
+};
+
 const mapStorageError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	effect.pipe(
 		Effect.mapError((cause) => new StorageDomain.StorageError({ cause })),
@@ -1367,28 +1402,42 @@ export class Storage extends Effect.Service<Storage>()("Storage", {
 
 		const getAccessForVideo = Effect.fn("Storage.getAccessForVideo")(function* (
 			video: Video.Video,
-			options?: { resolvePublishedOutput?: boolean },
+			options?: {
+				resolvePublishedOutput?: boolean;
+				directObjectUrls?: boolean;
+			},
 		) {
-			if (Option.isSome(video.storageIntegrationId)) {
-				const access = yield* getDriveAccess(video.storageIntegrationId.value);
-				return [
+			const requiresViewerSession = Boolean(
+				video.emailGateVersion ||
+					video.hasPassword ||
+					(video.public && process.env.NEXT_PUBLIC_IS_CAP !== "true"),
+			);
+			const forVideo = <
+				Access extends
+					| ReturnType<typeof makeS3Access>
+					| ReturnType<typeof makeGoogleDriveAccess>,
+			>(
+				access: Access,
+			) => {
+				const resolved =
 					options?.resolvePublishedOutput === false
 						? access
-						: withPublishedRecordingOutput(video, access),
-					Option.none(),
-				] as const;
+						: withPublishedRecordingOutput(video, access);
+				const accessForVideo = { ...resolved, requiresViewerSession };
+				return options?.directObjectUrls
+					? accessForVideo
+					: withViewerObjectUrls(video, accessForVideo);
+			};
+
+			if (Option.isSome(video.storageIntegrationId)) {
+				const access = yield* getDriveAccess(video.storageIntegrationId.value);
+				return [forVideo(access), Option.none()] as const;
 			}
 
 			const [s3, customBucket] = yield* mapStorageError(
 				s3Buckets.getBucketAccess(video.bucketId),
 			);
-			const access = makeS3Access(s3);
-			return [
-				options?.resolvePublishedOutput === false
-					? access
-					: withPublishedRecordingOutput(video, access),
-				customBucket,
-			] as const;
+			return [forVideo(makeS3Access(s3)), customBucket] as const;
 		});
 
 		const createUploadTargetForUser = Effect.fn(
@@ -1496,7 +1545,7 @@ export class Storage extends Effect.Service<Storage>()("Storage", {
 		);
 	static getAccessForVideo = (
 		video: Video.Video,
-		options?: { resolvePublishedOutput?: boolean },
+		options?: { resolvePublishedOutput?: boolean; directObjectUrls?: boolean },
 	) =>
 		Effect.flatMap(Storage, (storage) =>
 			storage.getAccessForVideo(video, options),

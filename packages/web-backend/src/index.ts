@@ -48,5 +48,6 @@ export {
 	type VideosPolicyDeps,
 	type ViewableVideo,
 	type ViewDecisionDeps,
+	videoLinkProof,
 } from "./Videos/VideosPolicy.ts";
 export { VideosRepo } from "./Videos/VideosRepo.ts";
