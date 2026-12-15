@@ -71,7 +71,7 @@ jobs:
           {
             "include": [
               {
-                "runner": "macos-15",
+                "runner": "macos-26",
                 "target": "aarch64-apple-darwin",
                 "bundles": "app,dmg",
                 "asset": "Fresh-Cap-macOS-arm64.dmg"
