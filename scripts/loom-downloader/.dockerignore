@@ -1,0 +1,10 @@
+*
+!Dockerfile
+!download.py
+!discover.py
+!loom_api.py
+!requirements.txt
+!restore.py
+!import_staged.py
+!handoff.py
+!pipeline.py
