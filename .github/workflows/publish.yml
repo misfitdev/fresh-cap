@@ -12,6 +12,13 @@ on:
         description: "Published upstream stable version or source-version preview"
         required: false
         type: string
+      fresh_macos_runner:
+        description: "macOS runner for the Fresh Cap Apple Silicon build"
+        default: macos-26
+        type: choice
+        options:
+          - macos-26
+          - macos-26-intel
       interactionId:
         description: "Discord Interaction ID"
         required: false
@@ -26,6 +33,7 @@ jobs:
     uses: ./.github/workflows/fresh-release.yml
     with:
       version: ${{ inputs.fresh_version }}
+      macos_runner: ${{ inputs.fresh_macos_runner }}
     secrets:
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
       APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
