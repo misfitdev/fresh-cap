@@ -31,6 +31,7 @@ import {
 	Storage,
 	Videos,
 } from "@cap/web-backend";
+import { isPublicVideoFeedbackDisabled } from "@cap/web-backend/src/Videos/EffectiveVideoRules";
 import {
 	Agent,
 	Comment,
@@ -734,6 +735,7 @@ const getSpaceRules = Effect.fn("Agent.getSpaceRules")(function* (
 
 const rulesForRow = (row: CapRow, spaceRows: ReadonlyArray<SpaceRuleRow>) =>
 	resolveEffectiveVideoRules({
+		isPublic: row.public,
 		videoSettings: pickViewerSettings(row.videoSettings),
 		organizationSettings: pickViewerSettings(row.organizationSettings),
 		spaces: spaceRows
@@ -771,8 +773,12 @@ const toCapSummary = (
 			protected: row.hasPassword || rules.hasInheritedPassword,
 		},
 		counts: {
-			comments: Number(row.commentCount),
-			reactions: Number(row.reactionCount),
+			comments: isPublicVideoFeedbackDisabled(row.public)
+				? 0
+				: Number(row.commentCount),
+			reactions: rules.settings.disableReactions
+				? 0
+				: Number(row.reactionCount),
 		},
 		status: getStatus(row),
 		capabilities: agentCapabilities({
@@ -8221,7 +8227,11 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 								const now = new Date();
 								await tx
 									.update(Db.videos)
-									.set({ password: nextPassword, updatedAt: now })
+									.set({
+										password: nextPassword,
+										linkGateVersion: nanoId(),
+										updatedAt: now,
+									})
 									.where(eq(Db.videos.id, path.id));
 								return {
 									state: "success",

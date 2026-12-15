@@ -703,6 +703,8 @@ export const videos = mysqlTable(
 		updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
 		// PRIVATE
 		password: encryptedTextNullable("password"),
+		emailGateVersion: nanoIdNullable("emailGateVersion"),
+		linkGateVersion: nanoIdNullable("linkGateVersion"),
 		// LEGACY
 		xStreamInfo: text("xStreamInfo"),
 		firstViewEmailSentAt: timestamp("firstViewEmailSentAt"),
@@ -790,6 +792,32 @@ export const sharedVideos = mysqlTable(
 		videoIdFolderIdIndex: index("video_id_folder_id_idx").on(
 			table.videoId,
 			table.folderId,
+		),
+	}),
+);
+
+export const videoViewerEmails = mysqlTable(
+	"video_viewer_emails",
+	{
+		id: int("id").autoincrement().primaryKey(),
+		videoId: nanoIdNullable("videoId")
+			.$type<Video.VideoId>()
+			.references(() => videos.id, { onDelete: "set null" }),
+		orgId: nanoId("orgId").$type<Organisation.OrganisationId>(),
+		videoTitle: varchar("videoTitle", { length: 255 }).notNull(),
+		email: varchar("email", { length: 254 }).notNull(),
+		firstUnlockedAt: timestamp("firstUnlockedAt").notNull().defaultNow(),
+		syncedAt: timestamp("syncedAt"),
+	},
+	(table) => ({
+		videoEmailUnique: uniqueIndex("video_viewer_email_unique").on(
+			table.videoId,
+			table.email,
+		),
+		pending: index("video_viewer_email_pending").on(
+			table.orgId,
+			table.syncedAt,
+			table.id,
 		),
 	}),
 );

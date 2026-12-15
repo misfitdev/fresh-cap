@@ -7,8 +7,13 @@ import { playbackUrlValidity } from "@/lib/signed-url-validity";
 
 type SharePlaybackVideo = Omit<
 	typeof videos.$inferSelect,
-	"folderId" | "password" | "settings" | "ownerId" | "archivedAt"
-> & { owner: { id: User.UserId } };
+	| "folderId"
+	| "password"
+	| "settings"
+	| "ownerId"
+	| "archivedAt"
+	| "linkGateVersion"
+> & { owner: { id: User.UserId }; hasPassword?: boolean };
 
 export type SharePlaybackSource = {
 	url: string;

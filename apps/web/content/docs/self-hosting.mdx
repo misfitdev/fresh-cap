@@ -459,3 +459,46 @@ If you encounter issues with self-hosting:
 - Check existing issues for solutions
 
 We do not offer direct support for self-hosted deployments.
+
+## Invite-only accounts
+
+Set `CAP_REQUIRE_ACCOUNT_INVITE=true` to require an administrator invitation
+before a new user can create an account through sign-in. SCIM-provisioned
+accounts and existing users can sign in as usual. On a new installation,
+provision the first administrator before enabling this setting.
+
+## Collect viewer emails
+
+Use a private recording bucket for gated videos. On a public video, choose
+**Share → Change access** and turn on **Require email**. External
+viewers enter an email to unlock the existing share link. These addresses are
+self-reported. If the link also has a password, external viewers can use either
+method. Members of the video's workspace can open public links with no gate or
+with email enabled without entering an address. Password-only links check
+existing grants before showing the password prompt. Link unlocks last 30 days
+in the browser and are invalidated when access settings change. Direct storage
+URLs issued before this update can remain usable until they expire.
+
+Fresh Cap stores leads in MySQL. Workspace owners and admins can go to
+**Organization Settings → Content → Video leads** and choose **Download CSV**.
+Import the file into a private Google Sheet and share it with Sales. Each
+download is a snapshot of the current workspace's leads.
+
+To sync one workspace's leads into a private Google Sheet automatically:
+
+1. Create a spreadsheet with a tab named `Video leads`. Protect the intake tab
+   from row edits, moves, and sorting by readers. Use a separate tab for reports.
+2. Give the Workspace automation account edit access to the spreadsheet. Enable
+   the Google Sheets API for its OAuth client and obtain an offline refresh token
+   with the `https://www.googleapis.com/auth/spreadsheets` scope.
+3. Set `VIEWER_EMAIL_SHEET_ID`, `VIEWER_EMAIL_SHEET_ORG_ID`,
+   `VIEWER_EMAIL_SHEET_CLIENT_ID`, `VIEWER_EMAIL_SHEET_CLIENT_SECRET`, and
+   `VIEWER_EMAIL_SHEET_REFRESH_TOKEN` on the web service.
+4. Schedule a GET to `/api/cron/video-viewer-emails` every five minutes using
+   `Authorization: Bearer <CRON_SECRET>`. The response reports whether Sheets
+   is configured and how many rows synced. A failed request leaves the rows
+   pending for the next run. Keep the existing tab and its row numbers when
+   moving or restoring a deployment.
+
+Public share pages in self-hosted Fresh Cap keep comments and reactions off.
+Private videos still follow the existing workspace, space, and video settings.

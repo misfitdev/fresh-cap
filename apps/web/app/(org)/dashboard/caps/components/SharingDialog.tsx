@@ -19,10 +19,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { shareCap } from "@/actions/caps/share";
-import {
-	removeVideoPassword,
-	setVideoPassword,
-} from "@/actions/videos/password";
+import { getVideoEmailGate } from "@/actions/videos/email-gate";
 import {
 	getVideoViewerGrants,
 	inviteVideoViewer,
@@ -135,6 +132,15 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 	const shareUrl =
 		propShareUrl ??
 		videoShareUrl(webUrl, capId, activeOrganization?.organization);
+	const emailGate = useQuery({
+		queryKey: ["video-email-gate", capId],
+		queryFn: () => getVideoEmailGate(capId),
+		enabled: isOpen,
+	});
+	const [emailGateEdit, setEmailGateEdit] = useState<boolean | undefined>();
+	const requireEmail = emailGateEdit ?? emailGate.data === true;
+	const emailGateChanged =
+		emailGateEdit !== undefined && requireEmail !== emailGate.data;
 	const viewerGrants = useQuery({
 		queryKey: ["video-viewer-grants", capId],
 		queryFn: () => getVideoViewerGrants(capId),
@@ -196,6 +202,12 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 				capId,
 				spaceIds,
 				public: isPublic,
+				...(emailGateChanged ? { requireEmail } : {}),
+				...(passwordEnabled && passwordValue.trim()
+					? { password: passwordValue }
+					: !passwordEnabled && initialPasswordEnabled
+						? { password: null }
+						: {}),
 				...(linkAccessChanged
 					? { linkAccess: linkAnyone ? "anyone" : "restricted" }
 					: {}),
@@ -203,18 +215,6 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 
 			if (!result.success) {
 				throw new Error(result.error || "Failed to update sharing settings");
-			}
-
-			if (passwordEnabled && passwordValue.trim()) {
-				const pwResult = await setVideoPassword(capId, passwordValue);
-				if (!pwResult.success) {
-					throw new Error(pwResult.error || "Failed to set password");
-				}
-			} else if (!passwordEnabled && initialPasswordEnabled) {
-				const pwResult = await removeVideoPassword(capId);
-				if (!pwResult.success) {
-					throw new Error(pwResult.error || "Failed to remove password");
-				}
 			}
 		},
 		onSuccess: () => {
@@ -229,7 +229,8 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 			);
 
 			const visibilityChanged = publicToggle !== initialPublicState;
-			const publicChanged = visibilityChanged || linkAccessChanged;
+			const publicChanged =
+				visibilityChanged || linkAccessChanged || emailGateChanged;
 			const passwordChanged =
 				passwordEnabled !== initialPasswordEnabled ||
 				(passwordEnabled && passwordValue.trim().length > 0);
@@ -304,6 +305,7 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 			} else {
 				toast.info("No changes to sharing settings");
 			}
+			void emailGate.refetch();
 			onSharingUpdated(newSelectedSpaces);
 			onClose();
 		},
@@ -335,6 +337,7 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 	useEffect(() => {
 		if (!isOpen) {
 			initializedForOpen.current = false;
+			setEmailGateEdit(undefined);
 			return;
 		}
 		if (sharedSpaces && !initializedForOpen.current) {
@@ -523,6 +526,27 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 									</div>
 								)}
 							</div>
+
+							{publicToggle && emailGate.data !== null && (
+								<div className="flex items-center justify-between gap-3 p-3 mb-4 rounded-lg border bg-gray-1 border-gray-4">
+									<div>
+										<p className="text-sm font-medium text-gray-12">
+											Require email
+										</p>
+										<p className="text-xs text-gray-10">
+											{passwordEnabled || inheritedPasswordLabel
+												? "External viewers can use email or a password."
+												: "Ask external viewers for an email before they can watch."}
+										</p>
+									</div>
+									<Switch
+										aria-label="Require email"
+										checked={requireEmail}
+										disabled={emailGate.data === undefined}
+										onCheckedChange={setEmailGateEdit}
+									/>
+								</div>
+							)}
 
 							<div className="p-3 mb-4 rounded-lg border bg-gray-1 border-gray-4">
 								<div className="flex items-center justify-between gap-2">

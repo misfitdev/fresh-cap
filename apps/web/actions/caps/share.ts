@@ -2,6 +2,7 @@
 
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
+import { hashPassword } from "@cap/database/crypto";
 import { nanoId } from "@cap/database/helpers";
 import {
 	organizationMembers,
@@ -12,7 +13,7 @@ import {
 	videos,
 } from "@cap/database/schema";
 import type { Organisation, Space, Video } from "@cap/web-domain";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getSpaceAccess } from "@/actions/organization/space-authorization";
 import {
@@ -27,6 +28,8 @@ interface ShareCapParams {
 	public?: boolean;
 	linkAccess?: LinkAccessChoice;
 	keepExisting?: boolean;
+	requireEmail?: boolean;
+	password?: string | null;
 }
 
 export async function shareCap({
@@ -34,6 +37,8 @@ export async function shareCap({
 	spaceIds,
 	public: isPublic,
 	linkAccess,
+	requireEmail,
+	password,
 	keepExisting = false,
 }: ShareCapParams) {
 	try {
@@ -46,6 +51,13 @@ export async function shareCap({
 		if (!cap || cap.ownerId !== user.id) {
 			return { success: false, error: "Unauthorized" };
 		}
+
+		if (typeof password === "string" && !password.trim())
+			return { success: false, error: "Enter a password" };
+		const passwordPatch =
+			password === undefined
+				? {}
+				: { password: password === null ? null : await hashPassword(password) };
 
 		if (linkAccess === "anyone") {
 			const [organization] = await db()
@@ -182,20 +194,55 @@ export async function shareCap({
 				? {}
 				: { settings: linkAccessSettingsPatch(nextLinkAccess) };
 
+		const linkGatePatch =
+			(typeof isPublic === "boolean" && isPublic !== cap.public) ||
+			nextLinkAccess !== undefined ||
+			password !== undefined ||
+			(typeof requireEmail === "boolean" &&
+				requireEmail !== Boolean(cap.emailGateVersion))
+				? { linkGateVersion: nanoId() }
+				: {};
+		const emailGatePatch =
+			requireEmail === false
+				? { emailGateVersion: null }
+				: requireEmail === true
+					? {
+							emailGateVersion: sql`COALESCE(${videos.emailGateVersion}, ${nanoId()})`,
+						}
+					: isPublic === false && cap.public && cap.emailGateVersion
+						? { emailGateVersion: nanoId() }
+						: {};
+
 		if (typeof isPublic === "boolean") {
 			await db()
 				.update(videos)
-				.set({ public: isPublic, ...linkAccessPatch })
+				.set({
+					public: isPublic,
+					...linkAccessPatch,
+					...emailGatePatch,
+					...passwordPatch,
+					...linkGatePatch,
+				})
 				.where(eq(videos.id, capId));
-		} else if (nextLinkAccess !== undefined) {
+		} else if (
+			nextLinkAccess !== undefined ||
+			typeof requireEmail === "boolean" ||
+			password !== undefined
+		) {
 			await db()
 				.update(videos)
-				.set(linkAccessPatch)
+				.set({
+					...linkAccessPatch,
+					...emailGatePatch,
+					...passwordPatch,
+					...linkGatePatch,
+				})
 				.where(eq(videos.id, capId));
 		}
 
 		revalidatePath("/dashboard/caps");
 		revalidatePath(`/dashboard/caps/${capId}`);
+		revalidatePath(`/s/${capId}`);
 		return { success: true };
 	} catch (error) {
 		console.error("Error sharing cap:", error);

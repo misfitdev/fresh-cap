@@ -3,7 +3,7 @@ import { Policy, Video } from "@cap/web-domain";
 import { Context, Effect } from "effect";
 import type { ComponentProps, ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	query: vi.fn(),
@@ -178,7 +178,10 @@ async function loadContent(searchParams: Record<string, string> = {}) {
 	return renderContent(content.props);
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(() => {
+	vi.stubEnv("NEXT_PUBLIC_IS_CAP", "true");
 	videoData = { ...recording };
 	ownerData = { ...owner };
 	earlierVideos = 0;

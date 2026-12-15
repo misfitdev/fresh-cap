@@ -13,6 +13,10 @@ const mocks = vi.hoisted(() => ({
 	toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
 
+vi.mock("@/actions/videos/email-gate", () => ({
+	getVideoEmailGate: async () => false,
+	unlockVideoWithEmail: vi.fn(),
+}));
 vi.mock("@/actions/caps/share", () => ({ shareCap: mocks.share }));
 vi.mock("@/actions/videos/password", () => ({
 	setVideoPassword: mocks.setPassword,
@@ -115,6 +119,24 @@ async function click(label: string) {
 }
 
 describe("sharing dialog link access", () => {
+	it("saves the opt-in email gate through the Share dialog", async () => {
+		await render({});
+		const toggle = document.querySelector<HTMLButtonElement>(
+			'[role="switch"][aria-label="Require email"]',
+		);
+		if (!toggle) throw new Error("Missing email gate switch");
+		expect(toggle.getAttribute("aria-checked")).toBe("false");
+		await act(async () => toggle.click());
+		expect(toggle.getAttribute("aria-checked")).toBe("true");
+		await click("Save");
+		expect(mocks.share).toHaveBeenCalledWith({
+			capId: "video-id",
+			spaceIds: [],
+			public: true,
+			requireEmail: true,
+		});
+	});
+
 	it("offers no choice in a restricted organization that has not allowed it", async () => {
 		await render({ allowedEmailDomain: "company.com" });
 		expect(text()).toContain("Restricted link access");
@@ -251,7 +273,7 @@ describe("sharing dialog link access", () => {
 			spaceIds: [],
 			public: true,
 			linkAccess: "anyone",
+			password: "secret-pass",
 		});
-		expect(mocks.setPassword).toHaveBeenCalledWith("video-id", "secret-pass");
 	});
 });

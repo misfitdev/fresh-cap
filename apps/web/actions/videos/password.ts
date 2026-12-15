@@ -6,8 +6,9 @@ import {
 	hashPassword,
 	verifyPassword as verifyPlainPassword,
 } from "@cap/database/crypto";
+import { nanoId } from "@cap/database/helpers";
 import { spaces, spaceVideos, videos } from "@cap/database/schema";
-import { collectPasswordHashes } from "@cap/web-backend";
+import { collectPasswordHashes, videoLinkProof } from "@cap/web-backend";
 import type { Video } from "@cap/web-domain";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -18,6 +19,7 @@ import {
 } from "@/lib/password-attempts";
 import { setVerifiedPasswordCookie } from "@/lib/password-cookie";
 import { RATE_LIMIT_IDS } from "@/lib/rate-limit";
+import { setVideoEmailUnlock } from "@/lib/video-email-cookie";
 
 export async function setVideoPassword(
 	videoId: Video.VideoId,
@@ -48,7 +50,7 @@ export async function setVideoPassword(
 		const hashed = await hashPassword(password);
 		await db()
 			.update(videos)
-			.set({ password: hashed })
+			.set({ password: hashed, linkGateVersion: nanoId() })
 			.where(eq(videos.id, videoId));
 
 		revalidatePath("/dashboard/caps");
@@ -81,7 +83,7 @@ export async function removeVideoPassword(videoId: Video.VideoId) {
 
 		await db()
 			.update(videos)
-			.set({ password: null })
+			.set({ password: null, linkGateVersion: nanoId() })
 			.where(eq(videos.id, videoId));
 
 		revalidatePath("/dashboard/caps");
@@ -142,7 +144,12 @@ export async function verifyVideoPassword(
 		for (const passwordHash of passwordHashes) {
 			const valid = await verifyPlainPassword(passwordHash, password);
 			if (valid) {
-				await setVerifiedPasswordCookie(passwordHash);
+				if (video.public)
+					await setVideoEmailUnlock(
+						videoId,
+						videoLinkProof(video, passwordHashes),
+					);
+				else await setVerifiedPasswordCookie(passwordHash);
 				return { success: true, value: "Password verified" };
 			}
 		}

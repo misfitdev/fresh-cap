@@ -10,6 +10,7 @@ import {
 } from "@cap/web-backend";
 import { getRecordingObjectIdentity } from "@cap/web-backend/src/Storage/recording-object-identity";
 import { isInternalRecordingKey } from "@cap/web-backend/src/Storage/recording-output";
+import { isPublicVideoFeedbackDisabled } from "@cap/web-backend/src/Videos/EffectiveVideoRules";
 import { CurrentUser, Storage as StorageDomain, Video } from "@cap/web-domain";
 import { Effect, Option } from "effect";
 import type { NextRequest } from "next/server";
@@ -111,7 +112,8 @@ const isStorageError = (error: unknown) =>
 	getErrorTag(error) === "StorageError";
 
 const isPolicyDeniedError = (error: unknown) =>
-	getErrorTag(error) === "PolicyDenied";
+	getErrorTag(error) === "PolicyDenied" ||
+	getErrorTag(error) === "VerifyVideoPasswordError";
 
 const isObjectNotFoundError = (error: unknown) => {
 	if (error === "not-found") return true;
@@ -232,7 +234,7 @@ export async function GET(request: NextRequest) {
 	const videoIdParam = request.nextUrl.searchParams.get("videoId");
 	const key = request.nextUrl.searchParams.get("key");
 	const token = request.nextUrl.searchParams.get("token");
-	const downloadName = request.nextUrl.searchParams.get("download");
+	const requestedDownload = request.nextUrl.searchParams.get("download");
 
 	if (!videoIdParam || !key) {
 		return new Response("Missing videoId or key", { status: 400 });
@@ -246,14 +248,47 @@ export async function GET(request: NextRequest) {
 		const videoId = Video.VideoId.make(videoIdParam);
 		const hasKeyToken =
 			tokenPayload?.videoId === videoIdParam && tokenPayload.key === key;
-		const video = hasKeyToken
+		const isInternalToken = hasKeyToken && tokenPayload.internal === true;
+		const video = isInternalToken
 			? yield* getTokenVideo(videoId)
 			: yield* getPolicyVideo(videoId);
+		if (
+			!isInternalToken &&
+			isPublicVideoFeedbackDisabled(video.public) &&
+			key.startsWith(`${video.ownerId}/${video.id}/comments/`)
+		)
+			return yield* Effect.fail("not-found" as const);
+
+		const [storage] = yield* Storage.getAccessForVideo(video, {
+			directObjectUrls: true,
+		});
+		const gatedViewer = Boolean(
+			storage.requiresViewerSession ||
+				video.emailGateVersion ||
+				tokenPayload?.viewer,
+		);
+		const downloadName =
+			gatedViewer && !isInternalToken
+				? hasKeyToken
+					? tokenPayload.download
+					: undefined
+				: requestedDownload;
+
+		if (
+			gatedViewer &&
+			!hasKeyToken &&
+			!key.startsWith(`${video.ownerId}/${video.id}/comments/`)
+		)
+			return yield* Effect.fail("not-found" as const);
 
 		if (!key.startsWith(`${video.ownerId}/${video.id}/`)) {
 			return yield* Effect.fail("not-found" as const);
 		}
-		if (isEditSourceObjectKey(key) && !hasKeyToken) {
+		if (
+			isEditSourceObjectKey(key) &&
+			(!hasKeyToken ||
+				(gatedViewer && !isInternalToken && !tokenPayload?.viewer))
+		) {
 			return yield* Effect.fail("not-found" as const);
 		}
 		if (
@@ -274,7 +309,7 @@ export async function GET(request: NextRequest) {
 		}
 
 		if (
-			!hasKeyToken &&
+			(!hasKeyToken || (gatedViewer && !isInternalToken)) &&
 			!internalDownload &&
 			!key.startsWith(`${video.ownerId}/${video.id}/comments/`)
 		) {
@@ -290,7 +325,6 @@ export async function GET(request: NextRequest) {
 			}
 		}
 
-		const [storage] = yield* Storage.getAccessForVideo(video);
 		const internalRead =
 			internalDownload || (hasKeyToken && tokenPayload?.internal === true);
 		if (!internalRead && isPlayableMediaKey(key)) {
@@ -325,7 +359,10 @@ export async function GET(request: NextRequest) {
 			}
 		}
 
-		if (!("getObjectResponse" in storage)) {
+		if (
+			!("getObjectResponse" in storage) &&
+			(!gatedViewer || internalDownload || isInternalToken)
+		) {
 			const url = downloadName
 				? yield* storage.getSignedDownloadUrl(key, downloadName)
 				: yield* storage.getSignedObjectUrl(key, playbackUrlValidity());
@@ -386,14 +423,50 @@ export async function GET(request: NextRequest) {
 				);
 			return new Response(null, { status: 200, headers });
 		}
-		const upstream = identity
-			? yield* storage.getObjectResponse(key, request.headers.get("range"), {
-					objectIdentity: identity,
-					signal: request.signal,
-				})
-			: yield* storage.getObjectResponse(key, request.headers.get("range"), {
-					signal: request.signal,
-				});
+		const range = request.headers.get("range");
+		const upstream =
+			"getObjectResponse" in storage
+				? yield* storage.getObjectResponse(
+						key,
+						range,
+						identity
+							? { objectIdentity: identity, signal: request.signal }
+							: { signal: request.signal },
+					)
+				: yield* storage.getInternalSignedObjectUrl(key).pipe(
+						Effect.flatMap((url) =>
+							Effect.tryPromise({
+								try: () =>
+									fetch(url, {
+										headers: range ? { Range: range } : undefined,
+										redirect: "error",
+										cache: "no-store",
+										signal: request.signal,
+									}),
+								catch: (cause) => new StorageDomain.StorageError({ cause }),
+							}),
+						),
+					);
+
+		if (upstream.status === 416) {
+			const headers = new Headers(CACHE_CONTROL_HEADERS);
+			copyHeader(upstream.headers, headers, "content-range");
+			yield* Effect.promise(
+				() =>
+					upstream.body?.cancel().catch(() => undefined) ?? Promise.resolve(),
+			);
+			return new Response(null, { status: 416, headers });
+		}
+		if (!upstream.ok) {
+			yield* Effect.promise(
+				() =>
+					upstream.body?.cancel().catch(() => undefined) ?? Promise.resolve(),
+			);
+			return new Response("Object is unavailable", {
+				status: upstream.status === 404 ? 404 : 502,
+				headers: CACHE_CONTROL_HEADERS,
+			});
+		}
 		const headers = new Headers(CACHE_CONTROL_HEADERS);
 		if (identity) headers.set("ETag", identity);
 		setObjectContentHeaders(headers, upstream.headers.get("content-type"));

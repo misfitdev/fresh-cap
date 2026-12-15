@@ -2701,6 +2701,7 @@ const getMobileVideoRules = Effect.fn("Mobile.getVideoRules")(function* (
 					.select({
 						ownerId: Db.videos.ownerId,
 						orgId: Db.videos.orgId,
+						isPublic: Db.videos.public,
 						metadata: Db.videos.metadata,
 						createdAt: Db.videos.createdAt,
 						settings: Db.videos.settings,
@@ -2738,6 +2739,7 @@ const getMobileVideoRules = Effect.fn("Mobile.getVideoRules")(function* (
 	if (!video) return yield* Effect.fail(new HttpApiError.NotFound());
 
 	const rules = resolveEffectiveVideoRules({
+		isPublic: video.isPublic,
 		videoSettings: video.settings,
 		organizationSettings: video.orgSettings,
 		spaces: sharedSpaces.filter((space) => space.id !== space.organizationId),
@@ -4006,6 +4008,10 @@ const ApiLive = HttpApiBuilder.api(Mobile.MobileApiContract).pipe(
 										.update(Db.videos)
 										.set({
 											public: payload.public,
+											...(payload.public === undefined &&
+											nextLinkAccess === undefined
+												? {}
+												: { linkGateVersion: nanoId() }),
 											...(nextLinkAccess === undefined
 												? {}
 												: {
@@ -4092,7 +4098,7 @@ const ApiLive = HttpApiBuilder.api(Mobile.MobileApiContract).pipe(
 								yield* database.use((db) =>
 									db
 										.update(Db.videos)
-										.set({ password: nextPassword })
+										.set({ password: nextPassword, linkGateVersion: nanoId() })
 										.where(
 											and(
 												eq(Db.videos.id, path.id),

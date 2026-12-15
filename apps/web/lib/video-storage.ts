@@ -7,6 +7,7 @@ type DbVideo = typeof videos.$inferSelect;
 export const decodeStorageVideo = (video: DbVideo) =>
 	Video.Video.make({
 		...video,
+		hasPassword: Boolean(video.password),
 		metadata: Option.fromNullable(video.metadata),
 		bucketId: Option.fromNullable(video.bucket),
 		storageIntegrationId: Option.fromNullable(video.storageIntegrationId),
