@@ -905,6 +905,7 @@ export const ShareHeader = ({
 					videoTitle={displayTitle}
 					shareUrl={getVideoLink()}
 					isPublic={Boolean(data.public)}
+					isSignedIn={Boolean(user)}
 					canManageAccess={Boolean(isOwner)}
 					onManageAccess={() => {
 						setIsShareLinkDialogOpen(false);

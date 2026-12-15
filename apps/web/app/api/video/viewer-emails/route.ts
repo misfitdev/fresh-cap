@@ -1,6 +1,7 @@
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
 import { videoViewerEmails } from "@cap/database/schema";
+import { Video } from "@cap/web-domain";
 import {
 	HttpApi,
 	HttpApiBuilder,
@@ -9,15 +10,18 @@ import {
 	HttpApiGroup,
 	HttpServerResponse,
 } from "@effect/platform";
-import { desc, eq } from "drizzle-orm";
-import { Effect, Layer } from "effect";
-import { getOrganizationAccess } from "@/actions/organization/authorization";
-import { canManageOrganizationSettings } from "@/lib/permissions/roles";
+import { desc } from "drizzle-orm";
+import { Effect, Layer, Schema } from "effect";
 import { apiToHandler } from "@/lib/server";
+import {
+	getVideoViewerEmailAccess,
+	videoViewerEmailScope,
+} from "@/lib/video-viewer-email-access";
 
 class Api extends HttpApi.make("VideoViewerEmailsExportApi").add(
 	HttpApiGroup.make("root").add(
-		HttpApiEndpoint.get("download")`/api/settings/organization/viewer-emails`
+		HttpApiEndpoint.get("download")`/api/video/viewer-emails`
+			.setUrlParams(Schema.Struct({ videoId: Video.VideoId }))
 			.addError(HttpApiError.Unauthorized)
 			.addError(HttpApiError.Forbidden)
 			.addError(HttpApiError.InternalServerError),
@@ -34,18 +38,15 @@ function csvCell(value: string) {
 const ApiLive = HttpApiBuilder.api(Api).pipe(
 	Layer.provide(
 		HttpApiBuilder.group(Api, "root", (handlers) =>
-			handlers.handle("download", () =>
+			handlers.handle("download", ({ urlParams: { videoId } }) =>
 				Effect.gen(function* () {
 					const user = yield* Effect.tryPromise(getCurrentUser);
 					if (!user) return yield* new HttpApiError.Unauthorized();
-					const { activeOrganizationId } = user;
-					if (!activeOrganizationId) return yield* new HttpApiError.Forbidden();
 
 					const access = yield* Effect.tryPromise(() =>
-						getOrganizationAccess(user.id, activeOrganizationId),
+						getVideoViewerEmailAccess(user.id, videoId),
 					);
-					if (!canManageOrganizationSettings(access?.role))
-						return yield* new HttpApiError.Forbidden();
+					if (!access) return yield* new HttpApiError.Forbidden();
 
 					const leads = yield* Effect.tryPromise(() =>
 						db()
@@ -55,7 +56,7 @@ const ApiLive = HttpApiBuilder.api(Api).pipe(
 								firstUnlockedAt: videoViewerEmails.firstUnlockedAt,
 							})
 							.from(videoViewerEmails)
-							.where(eq(videoViewerEmails.orgId, activeOrganizationId))
+							.where(videoViewerEmailScope(videoId, access.orgId))
 							.orderBy(desc(videoViewerEmails.id)),
 					);
 

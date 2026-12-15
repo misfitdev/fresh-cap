@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog, DialogContent, DialogTitle } from "@cap/ui";
+import type { Video } from "@cap/web-domain";
 import clsx from "clsx";
 import { Check, CodeXml, Link2, Lock, Megaphone, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -16,6 +17,7 @@ import {
 	LinkedInIcon,
 	XIcon,
 } from "@/components/icons/Social";
+import { VideoLeadsDownload } from "@/components/VideoLeadsDownload";
 import { buildEmbedCode } from "@/lib/embed-code";
 import {
 	type ShareTargetId,
@@ -93,17 +95,19 @@ export const ShareLinkDialog = ({
 	videoTitle,
 	shareUrl,
 	isPublic,
+	isSignedIn = false,
 	canManageAccess = false,
 	onManageAccess,
 	ownerIsPro = false,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
-	videoId: string;
+	videoId: Video.VideoId;
 	videoTitle: string;
 	/** Custom-domain aware share link, without any query string. */
 	shareUrl: string;
 	isPublic: boolean;
+	isSignedIn?: boolean;
 	canManageAccess?: boolean;
 	onManageAccess?: () => void;
 	ownerIsPro?: boolean;
@@ -337,6 +341,7 @@ export const ShareLinkDialog = ({
 						</span>
 						Share video at {formatClock(startTime)}
 					</label>
+					<VideoLeadsDownload videoId={videoId} enabled={open && isSignedIn} />
 				</div>
 			</DialogContent>
 		</Dialog>
