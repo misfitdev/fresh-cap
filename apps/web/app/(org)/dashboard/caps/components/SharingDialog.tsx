@@ -39,6 +39,7 @@ import {
 } from "@/components/embed/EmbedOptionsFields";
 import { FontAwesomeIcon } from "@/components/FontAwesomeIcon";
 import { SignedImageUrl } from "@/components/SignedImageUrl";
+import { VideoLeadsDownload } from "@/components/VideoLeadsDownload";
 import { getClientErrorMessage } from "@/lib/client-error-message";
 import { buildEmbedCode } from "@/lib/embed-code";
 import { videoShareUrl } from "@/lib/video-share-url";
@@ -776,6 +777,7 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 				<DialogFooter className="p-5 border-t border-gray-4">
 					{activeTab === "Share" ? (
 						<>
+							<VideoLeadsDownload videoId={capId} enabled={isOpen && !!user} />
 							<Button size="sm" variant="gray" onClick={onClose}>
 								Cancel
 							</Button>
