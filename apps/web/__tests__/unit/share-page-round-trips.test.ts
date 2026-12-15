@@ -3,7 +3,7 @@ import { organizations } from "@cap/database/schema";
 import { getTableColumns } from "drizzle-orm";
 import { Context, Effect } from "effect";
 import { type ComponentProps, isValidElement, type ReactElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ query: vi.fn(), userId: "viewer" }));
 
@@ -264,7 +264,10 @@ async function loadPage() {
 	};
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(() => {
+	vi.stubEnv("NEXT_PUBLIC_IS_CAP", "true");
 	mocks.query.mockReset();
 	mocks.userId = "viewer";
 });

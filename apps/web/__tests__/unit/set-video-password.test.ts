@@ -13,6 +13,7 @@ const mockDb = vi.hoisted(() => ({
 	set: updateSet,
 }));
 
+vi.mock("@/lib/video-email-cookie", () => ({ setVideoEmailUnlock: vi.fn() }));
 vi.mock("@cap/database", () => ({ db: vi.fn(() => mockDb) }));
 vi.mock("@cap/database/auth/session", () => ({
 	getCurrentUser: vi.fn(async () => ({ id: "user-1" })),
@@ -55,6 +56,9 @@ describe("setVideoPassword", () => {
 		const result = await setVideoPassword("video-1" as never, "hunter2");
 
 		expect(result.success).toBe(true);
-		expect(updateSet).toHaveBeenCalledWith({ password: "hash:hunter2" });
+		expect(updateSet).toHaveBeenCalledWith({
+			password: "hash:hunter2",
+			linkGateVersion: expect.any(String),
+		});
 	});
 });

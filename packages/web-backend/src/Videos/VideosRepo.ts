@@ -29,11 +29,11 @@ export class VideosRepo extends Effect.Service<VideosRepo>()("VideosRepo", {
 			[
 				Video.Video.decodeSync({
 					...v,
+					hasPassword: Boolean(v.password),
 					bucketId: v.bucket,
 					storageIntegrationId: v.storageIntegrationId,
 					createdAt: v.createdAt.toISOString(),
 					updatedAt: v.updatedAt.toISOString(),
-					metadata: v.metadata as any,
 				}),
 				Option.fromNullable(v.password),
 			] as const;

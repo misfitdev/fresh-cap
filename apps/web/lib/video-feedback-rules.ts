@@ -16,6 +16,7 @@ export async function isVideoFeedbackDisabled(
 	const [[video], sharedSpaces] = await Promise.all([
 		db()
 			.select({
+				isPublic: videos.public,
 				videoSettings: videos.settings,
 				organizationSettings: organizations.settings,
 			})
@@ -36,6 +37,7 @@ export async function isVideoFeedbackDisabled(
 	]);
 
 	return resolveEffectiveVideoRules({
+		isPublic: video?.isPublic,
 		videoSettings: video?.videoSettings,
 		organizationSettings: video?.organizationSettings,
 		spaces: sharedSpaces.filter((space) => space.id !== space.organizationId),

@@ -2,6 +2,7 @@ import {
 	buildCanView,
 	buildCanViewLoaded,
 	type VideosPolicyDeps,
+	videoLinkProof,
 } from "@cap/web-backend";
 import {
 	CurrentUser,
@@ -22,6 +23,8 @@ function makeVideo(
 		public: boolean;
 		ownerId: string;
 		orgId: string;
+		emailGateVersion: string;
+		linkGateVersion: string;
 	}> = {},
 ) {
 	return Video.Video.make({
@@ -30,6 +33,8 @@ function makeVideo(
 		orgId: (overrides.orgId ?? TEST_ORG_ID) as Organisation.OrganisationId,
 		name: "Test Video",
 		public: overrides.public ?? true,
+		emailGateVersion: overrides.emailGateVersion,
+		linkGateVersion: overrides.linkGateVersion,
 		source: { type: "desktopMP4" },
 		metadata: Option.none(),
 		bucketId: Option.none(),
@@ -49,6 +54,7 @@ function makeDeps(config: {
 	password?: Option.Option<string>;
 	spacePasswords?: string[];
 	orgMembership?: boolean;
+	owningOrgMember?: boolean;
 	spaceMembership?: boolean;
 	allowedEmailDomain?: Option.Option<string>;
 	viewerGrantEmail?: string;
@@ -59,6 +65,7 @@ function makeDeps(config: {
 		password = Option.none<string>(),
 		spacePasswords = [],
 		orgMembership = false,
+		owningOrgMember = false,
 		spaceMembership = false,
 		allowedEmailDomain = Option.none<string>(),
 		viewerGrantEmail,
@@ -75,6 +82,7 @@ function makeDeps(config: {
 			isLinkOpenToAnyone: () => Effect.succeed(linkOpenToAnyone),
 		},
 		orgsRepo: {
+			isMember: () => Effect.succeed(owningOrgMember),
 			membershipForVideo: () =>
 				Effect.succeed(orgMembership ? [{ membershipId: "mem-1" }] : []),
 			allowedEmailDomain: () => Effect.succeed(allowedEmailDomain),
@@ -96,6 +104,7 @@ function runCanView(
 	deps: VideosPolicyDeps,
 	user: Option.Option<CurrentUser["Type"]>,
 	attachedPasswords: ReadonlyArray<string> = [],
+	emailUnlock?: { videoId: Video.VideoId; version: string },
 ): Promise<"allowed" | "denied" | "password"> {
 	const policy = buildCanView(deps, TEST_VIDEO_ID);
 
@@ -123,7 +132,14 @@ function runCanView(
 		}),
 	);
 
-	return Effect.runPromise(withUser);
+	return Effect.runPromise(
+		withUser.pipe(
+			Effect.provideService(Video.VideoEmailAttachment, {
+				hasUnlock: (videoId, version) =>
+					emailUnlock?.videoId === videoId && emailUnlock.version === version,
+			}),
+		),
+	);
 }
 
 function makeUser(
@@ -139,6 +155,143 @@ function makeUser(
 }
 
 const noUser = Option.none<CurrentUser["Type"]>();
+
+describe("public share link access", () => {
+	const video = makeVideo({
+		emailGateVersion: "email",
+		linkGateVersion: "revision",
+	});
+	const password = Option.some("password-hash");
+	const emailProof = {
+		videoId: TEST_VIDEO_ID,
+		version: videoLinkProof(video, []),
+	};
+	const eitherProof = {
+		videoId: TEST_VIDEO_ID,
+		version: videoLinkProof(video, ["password-hash"]),
+	};
+
+	it("binds an unlock to the video and current combination of options", async () => {
+		const deps = makeDeps({ video });
+		expect(await runCanView(deps, noUser)).toBe("denied");
+		expect(
+			await runCanView(deps, noUser, [], {
+				...emailProof,
+				videoId: Video.VideoId.make("different-video"),
+			}),
+		).toBe("denied");
+		expect(await runCanView(deps, noUser, [], emailProof)).toBe("allowed");
+		expect(
+			await runCanView(makeDeps({ video, password }), noUser, [], emailProof),
+		).toBe("denied");
+		expect(
+			await runCanView(makeDeps({ video, password }), noUser, [], eitherProof),
+		).toBe("allowed");
+		expect(
+			await runCanView(
+				makeDeps({
+					video: makeVideo({
+						emailGateVersion: "email",
+						linkGateVersion: "new",
+					}),
+					password,
+				}),
+				noUser,
+				[],
+				eitherProof,
+			),
+		).toBe("denied");
+	});
+
+	it("allows members of the owning organization through open and email-enabled links", async () => {
+		const member = makeUser("member@example.com");
+		expect(
+			await runCanView(
+				makeDeps({ video, owningOrgMember: true, password }),
+				member,
+			),
+		).toBe("allowed");
+		expect(
+			await runCanView(
+				makeDeps({
+					video: makeVideo(),
+					owningOrgMember: true,
+					allowedEmailDomain: Option.some("elsewhere.test"),
+				}),
+				member,
+			),
+		).toBe("allowed");
+		expect(
+			await runCanView(
+				makeDeps({
+					video: makeVideo({ linkGateVersion: "revision" }),
+					owningOrgMember: true,
+					password,
+				}),
+				member,
+			),
+		).toBe("password");
+		expect(await runCanView(makeDeps({ video, password }), member)).toBe(
+			"denied",
+		);
+	});
+
+	it("checks explicit grants first and preserves external sharing restrictions", async () => {
+		const viewer = makeUser("invited@example.com");
+		const passwordOnly = makeVideo({ linkGateVersion: "revision" });
+		expect(
+			await runCanView(
+				makeDeps({
+					video: passwordOnly,
+					password,
+					viewerGrantEmail: "invited@example.com",
+				}),
+				viewer,
+			),
+		).toBe("allowed");
+		expect(
+			await runCanView(
+				makeDeps({ video: passwordOnly, password, orgMembership: true }),
+				viewer,
+			),
+		).toBe("allowed");
+		expect(
+			await runCanView(
+				makeDeps({ video: passwordOnly, password, spaceMembership: true }),
+				viewer,
+			),
+		).toBe("allowed");
+		expect(
+			await runCanView(
+				makeDeps({ video, allowedEmailDomain: Option.some("example.com") }),
+				noUser,
+				[],
+				emailProof,
+			),
+		).toBe("denied");
+		expect(
+			await runCanView(
+				makeDeps({
+					video: makeVideo({ public: false, emailGateVersion: "email" }),
+				}),
+				noUser,
+				[],
+				emailProof,
+			),
+		).toBe("denied");
+	});
+
+	it("denies public share access to archived gated videos", async () => {
+		const deps = makeDeps({ video });
+		deps.getEmailGate = () =>
+			Effect.succeed({
+				emailVersion: "email",
+				linkVersion: "revision",
+				shareDisabled: true,
+			});
+		expect(await runCanView(deps, noUser, [], emailProof)).toBe("denied");
+	});
+});
 
 describe("VideosPolicy.canView", () => {
 	describe("owner access", () => {

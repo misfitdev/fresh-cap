@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { domainToUnicode } from "node:url";
+import { serverEnv } from "@cap/env";
 import { STRIPE_AVAILABLE } from "@cap/utils";
 import { type ImageUpload, Organisation, User } from "@cap/web-domain";
 import { and, eq, sql } from "drizzle-orm";
@@ -184,6 +185,11 @@ export function DrizzleAdapter(
 						),
 					)
 					.limit(1);
+
+				if (serverEnv().CAP_REQUIRE_ACCOUNT_INVITE && !pendingInvite)
+					throw new Error(
+						"An administrator invitation or directory provision is required.",
+					);
 
 				const insertUser = tx.insert(users).values({
 					id: userId,

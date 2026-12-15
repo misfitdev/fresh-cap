@@ -29,7 +29,8 @@ export async function generateVideoOgImage(
 	const { video, ownerName } = videoData;
 
 	if (video.password) return renderVideoOgStatus("password");
-	if (video.public === false) return renderVideoOgStatus("locked");
+	if (video.public === false || video.emailGateVersion)
+		return renderVideoOgStatus("locked");
 	const access = await anonymousViewAccess(video);
 	if (access !== "allowed") return renderVideoOgStatus(access);
 

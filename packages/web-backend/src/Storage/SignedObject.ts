@@ -6,6 +6,8 @@ type StorageObjectTokenPayload = {
 	key: string;
 	expiresAt: number;
 	internal?: boolean;
+	viewer?: true;
+	download?: string;
 };
 
 const encode = (value: unknown) =>

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { organizations, videos } from "@cap/database/schema";
 import { isEmailAllowedByRestriction } from "@cap/utils";
 import {
 	CurrentUser,
@@ -7,6 +9,7 @@ import {
 	type User,
 	Video,
 } from "@cap/web-domain";
+import { eq } from "drizzle-orm";
 import { Array, Effect, Option } from "effect";
 
 import { Database } from "../Database.ts";
@@ -19,10 +22,18 @@ export type LoadedVideo = readonly [Video.Video, Option.Option<string>];
 
 export type ViewableVideo = Pick<
 	Video.Video,
-	"id" | "ownerId" | "orgId" | "public"
+	"id" | "ownerId" | "orgId" | "public" | "emailGateVersion" | "linkGateVersion"
 >;
 
 export type VideosPolicyDeps = {
+	getEmailGate?: (id: Video.VideoId) => Effect.Effect<
+		{
+			emailVersion: string | null;
+			linkVersion: string | null;
+			shareDisabled: boolean;
+		} | null,
+		DatabaseError
+	>;
 	repo: {
 		getById: (
 			id: Video.VideoId,
@@ -36,6 +47,10 @@ export type VideosPolicyDeps = {
 		) => Effect.Effect<boolean, DatabaseError>;
 	};
 	orgsRepo: {
+		isMember?: (
+			userId: User.UserId,
+			orgId: Organisation.OrganisationId,
+		) => Effect.Effect<boolean, DatabaseError>;
 		membershipForVideo: (
 			userId: User.UserId,
 			videoId: Video.VideoId,
@@ -57,11 +72,26 @@ export type VideosPolicyDeps = {
 
 export type ViewDecisionDeps = Pick<
 	VideosPolicyDeps,
-	"repo" | "orgsRepo" | "spacesRepo"
+	"repo" | "orgsRepo" | "spacesRepo" | "getEmailGate"
 >;
 
+export function videoLinkProof(
+	video: Pick<ViewableVideo, "emailGateVersion" | "linkGateVersion">,
+	passwords: readonly string[],
+) {
+	return createHash("sha256")
+		.update(
+			JSON.stringify([
+				video.emailGateVersion ?? null,
+				video.linkGateVersion ?? null,
+				[...passwords].sort(),
+			]),
+		)
+		.digest("base64url");
+}
+
 const decideCanView = (
-	{ repo, orgsRepo, spacesRepo }: ViewDecisionDeps,
+	{ repo, orgsRepo, spacesRepo, getEmailGate }: ViewDecisionDeps,
 	user: Option.Option<CurrentUser["Type"]>,
 	video: ViewableVideo,
 	password: Option.Option<string>,
@@ -98,7 +128,8 @@ const decideCanView = (
 				yield* Effect.log(
 					"Explicit org/space membership found. Access granted.",
 				);
-				yield* Video.verifyPasswordCandidates(video, passwordHashes);
+				if (!video.public)
+					yield* Video.verifyPasswordCandidates(video, passwordHashes);
 				return true;
 			}
 		}
@@ -116,6 +147,30 @@ const decideCanView = (
 			yield* Video.verifyPasswordCandidates(video, passwordHashes);
 			return true;
 		}
+
+		const gate =
+			video.emailGateVersion === null && passwordHashes.length === 0
+				? null
+				: yield* getEmailGate?.(video.id) ??
+						Effect.succeed({
+							emailVersion: video.emailGateVersion ?? null,
+							linkVersion: video.linkGateVersion ?? null,
+							shareDisabled: false,
+						});
+		const emailEnabled = Boolean(gate?.emailVersion);
+		const hasPassword = passwordHashes.length > 0;
+		const isInvited =
+			Option.isSome(user) &&
+			(yield* repo.hasViewerGrant(video.id, user.value.email));
+		if (isInvited) return true;
+		if (gate?.shareDisabled) return false;
+		if (
+			Option.isSome(user) &&
+			(!hasPassword || emailEnabled) &&
+			(yield* orgsRepo.isMember?.(user.value.id, video.orgId) ??
+				Effect.succeed(false))
+		)
+			return true;
 
 		const allowedEmails = yield* orgsRepo.allowedEmailDomain(video.orgId);
 		const restriction = Option.isSome(allowedEmails)
@@ -136,7 +191,6 @@ const decideCanView = (
 				}
 			} else if (
 				!isEmailAllowedByRestriction(user.value.email, restriction) &&
-				!(yield* repo.hasViewerGrant(video.id, user.value.email)) &&
 				!(yield* repo.isLinkOpenToAnyone(video.id))
 			) {
 				yield* Effect.log("Email access restriction active. Access denied.");
@@ -148,9 +202,35 @@ const decideCanView = (
 			}
 		}
 
-		yield* Video.verifyPasswordCandidates(video, passwordHashes);
-
-		return true;
+		if (!emailEnabled && !hasPassword) return true;
+		const proof = videoLinkProof(
+			{
+				emailGateVersion: gate?.emailVersion,
+				linkGateVersion: gate?.linkVersion,
+			},
+			passwordHashes,
+		);
+		const linkAccess = yield* Effect.serviceOption(Video.VideoEmailAttachment);
+		if (
+			Option.exists(linkAccess, (access) => access.hasUnlock(video.id, proof))
+		)
+			return true;
+		if (emailEnabled)
+			return yield* Effect.fail(
+				new Policy.PolicyDeniedError({
+					reason: hasPassword
+						? Video.VIDEO_EMAIL_OR_PASSWORD_REQUIRED
+						: Video.VIDEO_EMAIL_REQUIRED,
+				}),
+			);
+		if (!gate?.linkVersion)
+			return yield* Video.verifyPasswordCandidates(video, passwordHashes).pipe(
+				Effect.as(true),
+			);
+		return yield* new Video.VerifyVideoPasswordError({
+			id: video.id,
+			cause: "not-provided",
+		});
 	});
 
 export function buildCanView(deps: VideosPolicyDeps, videoId: Video.VideoId) {
@@ -187,7 +267,36 @@ export class VideosPolicy extends Effect.Service<VideosPolicy>()(
 			const orgsRepo = yield* OrganisationsRepo;
 			const spacesRepo = yield* SpacesRepo;
 
-			const deps: VideosPolicyDeps = { repo, orgsRepo, spacesRepo };
+			const database = yield* Database;
+			const deps: VideosPolicyDeps = {
+				repo,
+				orgsRepo: {
+					...orgsRepo,
+					isMember: (userId, orgId) =>
+						orgsRepo.membership(userId, orgId).pipe(Effect.map(Option.isSome)),
+				},
+				spacesRepo,
+				getEmailGate: (id) =>
+					database.use(async (db) => {
+						const [row] = await db
+							.select({
+								emailVersion: videos.emailGateVersion,
+								linkVersion: videos.linkGateVersion,
+								archivedAt: videos.archivedAt,
+								tombstoneAt: organizations.tombstoneAt,
+							})
+							.from(videos)
+							.leftJoin(organizations, eq(videos.orgId, organizations.id))
+							.where(eq(videos.id, id));
+						return row
+							? {
+									emailVersion: row.emailVersion,
+									linkVersion: row.linkVersion,
+									shareDisabled: Boolean(row.archivedAt || row.tombstoneAt),
+								}
+							: null;
+					}),
+			};
 
 			const canView = (videoId: Video.VideoId) => buildCanView(deps, videoId);
 

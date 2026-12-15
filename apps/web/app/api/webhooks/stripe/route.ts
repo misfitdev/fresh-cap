@@ -395,6 +395,11 @@ async function syncSignedBaaStatus(
 async function createGuestUser(
 	email: string,
 ): Promise<typeof users.$inferSelect> {
+	if (serverEnv().CAP_REQUIRE_ACCOUNT_INVITE)
+		throw new Error(
+			"An administrator invitation or directory provision is required.",
+		);
+
 	const userId = User.UserId.make(nanoId());
 
 	await db()

@@ -533,6 +533,20 @@
 			"when": 1796664402857,
 			"tag": "0075_infra_test_keys",
 			"breakpoints": true
+		},
+		{
+			"idx": 76,
+			"version": "5",
+			"when": 1797305834776,
+			"tag": "0076_useful_gambit",
+			"breakpoints": true
+		},
+		{
+			"idx": 77,
+			"version": "5",
+			"when": 1797308736189,
+			"tag": "0077_swift_lenny_balinger",
+			"breakpoints": true
 		}
 	]
 }

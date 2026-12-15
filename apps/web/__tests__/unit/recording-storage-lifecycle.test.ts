@@ -811,6 +811,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	for (const client of clients.splice(0)) client.destroy();
 });
 
@@ -818,6 +819,7 @@ describe("recording storage lifecycle", () => {
 	it.each(["desktopMP4", "webMP4"] as const)(
 		"uses the published %s thumbnail without discovering older objects",
 		async (type) => {
+			vi.stubEnv("NEXT_PUBLIC_IS_CAP", "true");
 			const editThumbnail = `${prefix}.recording/outputs/edit-11111111-1111-4111-8111-111111111111/thumbnail.jpg`;
 			databaseFixture(recording({ type, thumbnailKey: editThumbnail }));
 			const storage = await storageFixture([

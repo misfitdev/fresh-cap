@@ -1,14 +1,18 @@
-import { Effect } from "effect";
+import { Policy } from "@cap/web-domain";
+import { Effect, Option } from "effect";
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	head: vi.fn(),
 	read: vi.fn(),
 	signedUrl: null as string | null,
+	checkPolicy: vi.fn(),
+	token: null as { videoId: string; key: string; viewer: true } | null,
 	video: {
 		id: "video",
 		ownerId: "owner",
+		emailGateVersion: null as string | null,
 		source: { type: "desktopMP4" },
 	},
 }));
@@ -27,6 +31,8 @@ vi.mock("@cap/web-backend", async () => {
 					mocks.signedUrl
 						? {
 								getSignedObjectUrl: () => Effect.succeed(mocks.signedUrl),
+								getInternalSignedObjectUrl: () =>
+									Effect.succeed(mocks.signedUrl),
 								getSignedDownloadUrl: (_key: string, fileName: string) =>
 									Effect.succeed(
 										`${mocks.signedUrl}&download=${encodeURIComponent(fileName)}`,
@@ -36,12 +42,12 @@ vi.mock("@cap/web-backend", async () => {
 				]),
 		},
 		Videos: Effect.succeed({
-			getByIdForViewing: () => Effect.succeed(Option.some([mocks.video])),
+			getByIdForViewing: mocks.checkPolicy,
 		}),
 		VideosRepo: Effect.succeed({
 			getById: () => Effect.succeed(Option.some([mocks.video])),
 		}),
-		verifyStorageObjectToken: () => null,
+		verifyStorageObjectToken: () => mocks.token,
 	};
 });
 vi.mock("@cap/env", () => ({
@@ -87,6 +93,57 @@ describe("storage object content headers", () => {
 		mocks.head.mockReset();
 		mocks.read.mockReset();
 		mocks.signedUrl = null;
+		mocks.video.emailGateVersion = null;
+		mocks.token = null;
+		mocks.checkPolicy
+			.mockReset()
+			.mockImplementation(() => Effect.succeed(Option.some([mocks.video])));
+	});
+
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("checks the viewer even when a gated object URL carries a valid key token", async () => {
+		const key = "owner/video/result.mp4";
+		mocks.video.emailGateVersion = "gate";
+		mocks.token = { videoId: "video", key, viewer: true };
+		mocks.checkPolicy.mockImplementation(() =>
+			Effect.fail(new Policy.PolicyDeniedError()),
+		);
+		const response = await GET(
+			new NextRequest(`${objectUrl(key)}&token=signed`),
+		);
+		expect(response.status).toBe(404);
+		expect(mocks.checkPolicy).toHaveBeenCalledOnce();
+		expect(mocks.read).not.toHaveBeenCalled();
+	});
+
+	it("streams a gated S3 range without returning its storage URL", async () => {
+		const key = "owner/video/result.mp4";
+		mocks.video.emailGateVersion = "gate";
+		mocks.token = { videoId: "video", key, viewer: true };
+		mocks.signedUrl = "https://storage.example/recording?signature=fixture";
+		const fetchRange = vi.fn(async () =>
+			upstream("video/mp4", {
+				status: 206,
+				headers: { "Content-Range": "bytes 0-3/100", "Content-Length": "4" },
+			}),
+		);
+		vi.stubGlobal("fetch", fetchRange);
+		const response = await GET(
+			new NextRequest(`${objectUrl(key)}&token=signed`, {
+				headers: { Range: "bytes=0-3" },
+			}),
+		);
+		expect(response.status).toBe(206);
+		expect(response.headers.get("location")).toBeNull();
+		expect(response.headers.get("content-range")).toBe("bytes 0-3/100");
+		expect(await response.text()).toBe("data");
+		expect(fetchRange).toHaveBeenCalledWith(
+			mocks.signedUrl,
+			expect.objectContaining({
+				headers: { Range: "bytes=0-3" },
+			}),
+		);
 	});
 
 	it.each([

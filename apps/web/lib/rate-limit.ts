@@ -229,6 +229,7 @@ export const RATE_LIMIT_IDS = {
 	MCP_CLIENT_REGISTRATION: "rl_mcp_client_registration",
 	/** Share-page video password attempts. Suggested: 20 / 10m per IP. */
 	VIDEO_PASSWORD: "rl_video_password",
+	VIDEO_EMAIL_GATE: "rl_video_email_gate",
 	/**
 	 * Password attempts across all clients, per video or collection. Keys are
 	 * prefixed `video:` or `collection:`, so the two never share a bucket.
@@ -322,6 +323,7 @@ const FALLBACK_RATE_LIMITS: Record<string, FallbackRateLimit> = {
 	[RATE_LIMIT_IDS.DOCS_ASK]: { limit: 10, windowMs: MINUTE_MS },
 	[RATE_LIMIT_IDS.AUTH_SSO_START]: { limit: 100, windowMs: MINUTE_MS },
 	[RATE_LIMIT_IDS.MCP_CLIENT_REGISTRATION]: { limit: 60, windowMs: MINUTE_MS },
+	[RATE_LIMIT_IDS.VIDEO_EMAIL_GATE]: { limit: 30, windowMs: 10 * MINUTE_MS },
 	[RATE_LIMIT_IDS.VIDEO_PASSWORD]: { limit: 20, windowMs: 10 * MINUTE_MS },
 	[RATE_LIMIT_IDS.PASSWORD_PER_RESOURCE]: {
 		limit: 200,

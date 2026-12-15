@@ -109,6 +109,23 @@ const renderEmbedPolicyDenied = () =>
 		</div>,
 	);
 
+const renderEmbedAccessDenied =
+	(videoId: Video.VideoId) => (error: Policy.PolicyDeniedError) =>
+		error.reason === Video.VIDEO_EMAIL_REQUIRED ||
+		error.reason === Video.VIDEO_EMAIL_OR_PASSWORD_REQUIRED
+			? Effect.succeed(
+					<div className="flex items-center justify-center min-h-screen bg-black text-white">
+						<Link
+							href={`/s/${videoId}`}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							Open video to watch
+						</Link>
+					</div>,
+				)
+			: renderEmbedPolicyDenied();
+
 const renderNoSuchElement = () => Effect.sync(() => notFound());
 
 export default async function EmbedVideoPage(
@@ -140,6 +157,7 @@ export default async function EmbedVideoPage(
 					storageIntegrationId: videos.storageIntegrationId,
 					metadata: videos.metadata,
 					public: videos.public,
+					emailGateVersion: videos.emailGateVersion,
 					videoStartTime: videos.videoStartTime,
 					audioStartTime: videos.audioStartTime,
 					awsRegion: videos.awsRegion,
@@ -205,7 +223,7 @@ export default async function EmbedVideoPage(
 			</div>
 		)),
 		Effect.catchTags({
-			PolicyDenied: renderEmbedPolicyDenied,
+			PolicyDenied: renderEmbedAccessDenied(videoId),
 			NoSuchElementException: renderNoSuchElement,
 		}),
 		provideOptionalAuth,
@@ -218,7 +236,10 @@ async function EmbedContent({
 	options,
 	minimal,
 }: {
-	video: Omit<typeof videos.$inferSelect, "password" | "archivedAt"> & {
+	video: Omit<
+		typeof videos.$inferSelect,
+		"password" | "archivedAt" | "linkGateVersion"
+	> & {
 		sharedOrganization: { organizationId: Organisation.OrganisationId } | null;
 		hasActiveUpload: boolean | undefined;
 		orgSettings?: (typeof organizations.$inferSelect)["settings"] | null;
@@ -258,6 +279,7 @@ async function EmbedContent({
 	]);
 
 	const rules = resolveEffectiveVideoRules({
+		isPublic: video.public,
 		videoSettings: video.settings,
 		organizationSettings: video.orgSettings,
 		spaces: sharedSpaces,
@@ -403,25 +425,27 @@ async function EmbedContent({
 	const customThumbnailKey = getCustomThumbnailKey(video);
 	const [commentsQuery, ownerImageUrl, branding, posterUrl] = await Promise.all(
 		[
-			db()
-				.select({
-					id: comments.id,
-					content: comments.content,
-					timestamp: comments.timestamp,
-					type: comments.type,
-					authorId: comments.authorId,
-					videoId: comments.videoId,
-					createdAt: comments.createdAt,
-					updatedAt: comments.updatedAt,
-					parentCommentId: comments.parentCommentId,
-					mediaKey: comments.mediaKey,
-					mediaDuration: comments.mediaDuration,
-					mediaMeta: comments.mediaMeta,
-					authorName: users.name,
-				})
-				.from(comments)
-				.leftJoin(users, eq(comments.authorId, users.id))
-				.where(eq(comments.videoId, video.id)),
+			rules.settings.disableComments && rules.settings.disableReactions
+				? []
+				: db()
+						.select({
+							id: comments.id,
+							content: comments.content,
+							timestamp: comments.timestamp,
+							type: comments.type,
+							authorId: comments.authorId,
+							videoId: comments.videoId,
+							createdAt: comments.createdAt,
+							updatedAt: comments.updatedAt,
+							parentCommentId: comments.parentCommentId,
+							mediaKey: comments.mediaKey,
+							mediaDuration: comments.mediaDuration,
+							mediaMeta: comments.mediaMeta,
+							authorName: users.name,
+						})
+						.from(comments)
+						.leftJoin(users, eq(comments.authorId, users.id))
+						.where(eq(comments.videoId, video.id)),
 			Effect.gen(function* () {
 				const imageUploads = yield* ImageUploads;
 				return yield* Option.fromNullable(videoOwner?.image).pipe(

@@ -240,6 +240,19 @@ export const ShareLinkDialog = ({
 						</div>
 					)}
 
+					{isPublic && canManageAccess && onManageAccess && (
+						<div className="mb-4 flex items-center justify-between gap-3">
+							<p className="text-sm text-gray-11">Sharing & access</p>
+							<button
+								type="button"
+								onClick={onManageAccess}
+								className="text-sm font-semibold text-blue-11 underline underline-offset-2"
+							>
+								Change access
+							</button>
+						</div>
+					)}
+
 					{tab === "social" ? (
 						<div className="flex flex-col gap-3">
 							{SHARE_TARGETS.map(({ id, label, Icon, iconClassName }) => (
