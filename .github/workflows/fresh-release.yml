@@ -7,6 +7,10 @@ on:
         description: Fresh Cap stable or source-version preview.
         required: true
         type: string
+      macos_runner:
+        description: GitHub-hosted macOS runner for the Apple Silicon target.
+        default: macos-26
+        type: string
     secrets:
       APPLE_CERTIFICATE:
         required: true
@@ -66,8 +70,14 @@ jobs:
 
       - name: Define desktop targets
         id: desktop-matrix
+        env:
+          MACOS_RUNNER: ${{ inputs.macos_runner || 'macos-26' }}
         run: |
-          matrix="$(jq -c . <<'JSON'
+          case "$MACOS_RUNNER" in
+            macos-26|macos-26-intel) ;;
+            *) echo "::error::Unsupported macOS runner."; exit 1 ;;
+          esac
+          matrix="$(jq -c --arg macos_runner "$MACOS_RUNNER" '.include[0].runner = $macos_runner' <<'JSON'
           {
             "include": [
               {
@@ -389,6 +399,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" = Cap
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")" = Cap
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = dev.misfitdev.fresh-cap
+          lipo -verify_arch arm64 "$app/Contents/MacOS/Cap"
           signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
           grep -Eq '^Authority=Developer ID Application:' <<< "$signature"
           grep -Eq 'flags=.*runtime' <<< "$signature"
