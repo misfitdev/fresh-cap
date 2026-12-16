@@ -11,6 +11,7 @@ import { Effect, Layer, Option } from "effect";
 import { start } from "workflow/api";
 import { apiToHandler } from "@/lib/server";
 import { getSlackConfig } from "@/lib/slack/client";
+import { acceptSlackNotificationLink } from "@/lib/slack/notification-links";
 import { verifySlackSignature } from "@/lib/slack/signature";
 import { parseSlackEventPayload } from "@/lib/slack/unfurl";
 import { slackEventWorkflow } from "@/workflows/slack-event";
@@ -61,6 +62,43 @@ const ApiLive = HttpApiBuilder.api(Api).pipe(
 						})
 					) {
 						return jsonResponse({ error: "Invalid signature" }, 401);
+					}
+
+					if (
+						request.headers["content-type"]?.startsWith(
+							"application/x-www-form-urlencoded",
+						)
+					) {
+						const form = new URLSearchParams(body);
+						const match = form
+							.get("text")
+							?.trim()
+							.match(/^connect ([\w-]{24})$/);
+						const code = match?.[1];
+						const teamId = form.get("team_id");
+						const slackUserId = form.get("user_id");
+						if (
+							form.get("command") !== "/fresh-cap" ||
+							!code ||
+							!teamId ||
+							!/^T[A-Z0-9]{1,63}$/.test(teamId) ||
+							!slackUserId ||
+							!/^[UW][A-Z0-9]{1,63}$/.test(slackUserId)
+						) {
+							return jsonResponse({
+								response_type: "ephemeral",
+								text: "Get a connection command from Fresh Cap notification settings.",
+							});
+						}
+						const linked = yield* Effect.tryPromise(() =>
+							acceptSlackNotificationLink({ code, teamId, slackUserId }),
+						).pipe(Effect.catchAll(() => Effect.succeed(false)));
+						return jsonResponse({
+							response_type: "ephemeral",
+							text: linked
+								? "Fresh Cap notifications are connected. Manage them in Fresh Cap notification settings."
+								: "Could not connect. Check the Slack workspace and request a new command in Fresh Cap.",
+						});
 					}
 
 					let value: unknown;

@@ -24,7 +24,9 @@ const settingsObject = sql`CASE WHEN JSON_TYPE(${organizations.settings}) = 'OBJ
 
 export async function updateOrganizationCallToAction(
 	organizationId: Organisation.OrganisationId,
-	input: (CallToActionInput & { includeExisting?: boolean }) | null,
+	input:
+		| (CallToActionInput & { includeExisting?: boolean; publicOnly?: boolean })
+		| null,
 ): Promise<UpdateOrganizationCallToActionResult> {
 	const user = await getCurrentUser();
 	if (!user) throw new Error("Unauthorized");
@@ -58,6 +60,7 @@ export async function updateOrganizationCallToAction(
 	const stored = {
 		...toStoredCallToAction(result.value),
 		includeExisting: input.includeExisting === true,
+		publicOnly: input.publicOnly === true,
 	};
 	const enabledAt = new Date().toISOString();
 

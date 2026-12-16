@@ -1,6 +1,6 @@
 import { getCurrentUser } from "@cap/database/auth/session";
 import { hasIntegrationEncryptionKey } from "@cap/database/integration-app-credentials";
-import { serverEnv } from "@cap/env";
+import { buildEnv, serverEnv } from "@cap/env";
 import {
 	HttpApi,
 	HttpApiBuilder,
@@ -55,7 +55,11 @@ const ApiLive = HttpApiBuilder.api(Api).pipe(
 						secret: config.clientSecret,
 					});
 					return HttpServerResponse.redirect(
-						buildSlackInstallUrl({ config, state }),
+						buildSlackInstallUrl({
+							config,
+							state,
+							personalNotifications: buildEnv.NEXT_PUBLIC_IS_CAP !== "true",
+						}),
 						{ status: 302 },
 					);
 				}).pipe(

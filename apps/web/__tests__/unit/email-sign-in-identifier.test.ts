@@ -53,6 +53,11 @@ vi.mock("@cap/database/auth/sso", () => ({
 	provisionSsoMembership: vi.fn(),
 }));
 
+vi.mock("@cap/database/auth/saml-login", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@cap/database/auth/saml-login")>()),
+	samlConfiguration: () => null,
+}));
+
 vi.mock("@cap/database/emails/config", () => ({
 	getEmailDeliveryStatus: () => ({ configured: true }),
 	sendEmail: async ({

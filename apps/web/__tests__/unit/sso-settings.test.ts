@@ -62,7 +62,7 @@ vi.mock("@cap/database/auth/sso", async (importOriginal) => ({
 	getRegisteredSsoOrganization: mocks.getRegisteredSsoOrganization,
 }));
 vi.mock("@cap/env", () => ({
-	buildEnv: {},
+	buildEnv: { NEXT_PUBLIC_IS_CAP: "true" },
 	serverEnv: () => mocks.env,
 }));
 vi.mock("@cap/ui", () => ({

@@ -151,7 +151,7 @@ CAP_BLOCKED_SIGNUP_DOMAINS=former-partner.com,someone@yourcompany.com
 CAP_VIDEOS_DEFAULT_PUBLIC=false
 ```
 
-- `CAP_ALLOWED_SIGNUP_DOMAINS` applies to **new** accounts only. Users who already have an account can still sign in from any domain.
+- `CAP_ALLOWED_SIGNUP_DOMAINS` limits new accounts. On deployments using direct SAML, it also routes matching email addresses to the identity provider.
 - `CAP_BLOCKED_SIGNUP_DOMAINS` applies to existing users too: a blocked address can't sign in, and its existing web sessions and Cap app sign-ins (desktop, Chrome extension) stop working.
 - Neither setting adds users to an organization. Unless WorkOS SSO adds them to its organization, new users who weren't invited start in their own organization.
 - `CAP_VIDEOS_DEFAULT_PUBLIC` defaults to `true`. An organization whose default video visibility is set to private keeps new videos private either way.
@@ -197,9 +197,28 @@ SAML_EMAIL_ATTRIBUTE=email
 
 Import the service provider metadata from `/api/auth/saml/metadata` on your
 Fresh Cap domain. Configure the provider to sign assertions and send each
-user’s verified work email in the named attribute. Users start with **Login
-with SAML SSO** in Fresh Cap and must already be members of the configured
-organization. There is no billing check on this sign-in path.
+user’s verified work email in the named attribute. Users enter their email on
+the Fresh Cap sign-in page. Workspace members and addresses on the configured
+allowed signup domains are sent to the identity provider. The identity
+provider sign-in completes for members of the configured workspace. Existing
+accounts with an active video invitation can use an email code if they are
+outside the workspace and its allowed signup domains. Fresh Cap disables Google,
+Apple, passkey, and other alternate sign-in providers when direct SAML is active.
+There is no billing check on direct SAML sign-in.
+
+Set optional first and last name attributes to refresh names from signed SAML
+assertions. Managed names, email, and the default organization are read-only in
+Fresh Cap. The identity organization becomes the default on sign-in. People can
+still switch to other workspaces they belong to. Use Google Workspace passkeys
+for SAML sign-in. Fresh Cap passkeys can confirm sensitive account actions.
+
+To map SAML groups to workspace roles, configure a groups attribute and list the
+exact claim values that should get Admin, one per line. Existing members with no
+matching group get Member at their next SAML sign-in. Ownership is managed in
+Fresh Cap. Saving changes to an existing mapping restores the previous local
+roles until users sign in with the new mapping. Clearing the mapping restores
+local role management. Use SCIM deactivation for offboarding without waiting for
+the next sign-in.
 
 ## Directory provisioning
 
@@ -224,7 +243,23 @@ with user creation and updates. SCIM PATCH can suspend and reactivate a user.
 SCIM DELETE deprovisions the workspace member and removes the directory resource.
 Map the primary email to `userName`, first name to `name.givenName`, and last name to
 `name.familyName`. Provision the user before their first direct SAML login.
-The organization owner cannot be deprovisioned through SCIM.
+To rename an active directory account, update its `userName` on the existing
+SCIM resource to an unused address on the allowed domains. That person must
+sign in again with the new address. The directory cannot rename or deprovision
+the organization owner.
+
+## Slack notifications
+
+To enable personal Slack notifications, use the app manifest in this repository
+and replace the host in the OAuth redirect and Slack request URLs with your Fresh
+Cap host. Reinstall an existing app after adding the `commands`, `chat:write`, and
+`im:write` scopes and the `/fresh-cap` command.
+
+In **Notifications → Slack**, each person chooses their Slack workspace and
+runs the one-time command in Slack to link their account. The same per-user
+event preferences apply to Slack DMs. Delivery is for Caps in the linked
+organization. Messages include the event type and a link back to Fresh Cap.
+
 
 ## Email Configuration
 

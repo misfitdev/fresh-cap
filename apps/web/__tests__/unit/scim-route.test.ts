@@ -118,7 +118,7 @@ it("advertises the User schema to authenticated provisioning clients", async () 
 						multiValued: false,
 						description: "The user's primary email address",
 						caseExact: false,
-						mutability: "immutable",
+						mutability: "readWrite",
 						returned: "default",
 						uniqueness: "server",
 					},
@@ -160,6 +160,22 @@ it("applies separate given and family name patches together", async () => {
 		expect.objectContaining({ organizationId: "org-1" }),
 		user.id,
 		expect.objectContaining({ firstName: "Ada", lastName: "Lovelace" }),
+	);
+});
+
+it("passes email changes to the existing SCIM resource", async () => {
+	const response = await PATCH(
+		request(`Users/${user.id}`, "PATCH", fixture.token, {
+			Operations: [
+				{ op: "replace", path: "userName", value: "new@example.com" },
+			],
+		}),
+	);
+	expect(response.status).toBe(200);
+	expect(fixture.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ organizationId: "org-1" }),
+		user.id,
+		expect.objectContaining({ email: "new@example.com" }),
 	);
 });
 

@@ -79,6 +79,7 @@ async function flushUpdates() {
 
 async function render(props: {
 	isPublic?: boolean;
+	hasPassword?: boolean;
 	allowedEmailDomain?: string | null;
 	allowLinkOverride?: boolean;
 	linkOpenToAnyone?: boolean;
@@ -119,6 +120,52 @@ async function click(label: string) {
 }
 
 describe("sharing dialog link access", () => {
+	it("keeps the public share label and places link requirements before invitations", async () => {
+		await render({ isPublic: false });
+		const publicShare = document.querySelector<HTMLButtonElement>(
+			'[role="switch"][aria-label="Public share"]',
+		);
+		if (!publicShare) throw new Error("Missing public share toggle");
+		expect(publicShare.getAttribute("aria-checked")).toBe("false");
+		expect(text()).toContain("Private.");
+		expect(text()).not.toContain("Require password");
+		expect(text()).not.toContain("Require email");
+		await act(async () => publicShare.click());
+		expect(publicShare.getAttribute("aria-checked")).toBe("true");
+		expect(publicShare.getAttribute("aria-label")).toBe("Public share");
+		const dialog = text();
+		expect(dialog).toContain("Anyone on the internet with the link can view");
+		expect(dialog.indexOf("Require password")).toBeLessThan(
+			dialog.indexOf("Require email"),
+		);
+		expect(dialog.indexOf("Require email")).toBeLessThan(
+			dialog.indexOf("Invite viewers"),
+		);
+	});
+
+	it("keeps saved link requirements when making a video private", async () => {
+		await render({ hasPassword: true });
+		const publicShare = document.querySelector<HTMLButtonElement>(
+			'[role="switch"][aria-label="Public share"]',
+		);
+		const password = document.querySelector<HTMLButtonElement>(
+			'[role="switch"][aria-label="Require password"]',
+		);
+		const email = document.querySelector<HTMLButtonElement>(
+			'[role="switch"][aria-label="Require email"]',
+		);
+		if (!publicShare || !password || !email)
+			throw new Error("Missing link controls");
+		await act(async () => password.click());
+		await act(async () => email.click());
+		await act(async () => publicShare.click());
+		await click("Save");
+		expect(mocks.share).toHaveBeenCalledWith({
+			capId: "video-id",
+			spaceIds: [],
+			public: false,
+		});
+	});
 	it("saves the opt-in email gate through the Share dialog", async () => {
 		await render({});
 		const toggle = document.querySelector<HTMLButtonElement>(

@@ -30,6 +30,8 @@ const mocks = vi.hoisted(() => ({
 		| { configured: true }
 		| { configured: false; reason: string },
 	isCap: undefined as string | undefined,
+	samlConfiguration: vi.fn(),
+	samlAccountLoginMethod: vi.fn(),
 	tokenRow: null as TokenRow | null,
 	selectBarrier: null as null | { size: number; waiting: (() => void)[] },
 	apiKeys: [] as string[],
@@ -82,6 +84,10 @@ vi.mock("@cap/env", async (importOriginal) => {
 });
 vi.mock("@cap/database/auth/disposable-signup", () => ({
 	isDisposableEmailSignup: mocks.disposableSignup,
+}));
+vi.mock("@cap/database/auth/saml-login", () => ({
+	samlConfiguration: mocks.samlConfiguration,
+	samlAccountLoginMethod: mocks.samlAccountLoginMethod,
 }));
 vi.mock("@cap/database/emails/otp-email", () => ({
 	OTPEmail: (props: { code: string; email: string }) => props,
@@ -253,6 +259,8 @@ describe("mobile email sessions", () => {
 	});
 
 	beforeEach(() => {
+		mocks.samlConfiguration.mockReset().mockResolvedValue(null);
+		mocks.samlAccountLoginMethod.mockReset();
 		mocks.isRateLimited.mockReset().mockResolvedValue(false);
 		mocks.sendEmail.mockReset().mockResolvedValue(undefined);
 		mocks.emailStatus = { configured: true };
@@ -296,6 +304,17 @@ describe("mobile email sessions", () => {
 	};
 
 	const wrongCode = (code: string) => (code === "123456" ? "654321" : "123456");
+
+	it("refuses new and outstanding native email codes for SAML accounts", async () => {
+		const email = "person@example.com";
+		const code = await requestCode(email);
+		mocks.samlConfiguration.mockResolvedValue({ organizationId: "saml-org" });
+		mocks.samlAccountLoginMethod.mockResolvedValue("saml");
+		expect((await post("request", { email })).status).toBe(403);
+		expect((await post("verify", { email, code })).status).toBe(403);
+		expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+		expect(mocks.apiKeys).toEqual([]);
+	});
 
 	it.each([undefined, "", "false"])(
 		"logs a usable self-host code with NEXT_PUBLIC_IS_CAP=%j and email disabled",

@@ -3,11 +3,12 @@
 import { db } from "@cap/database";
 import {
 	parseSamlProviderSettings,
+	readSamlProviderSettings,
 	samlWorkspaceId,
 } from "@cap/database/auth/saml-login";
 import { getCurrentUser } from "@cap/database/auth/session";
-import { organizations } from "@cap/database/schema";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { organizationMembers, organizations } from "@cap/database/schema";
+import { and, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 export async function saveDirectSamlSettings(
@@ -23,17 +24,38 @@ export async function saveDirectSamlSettings(
 	} as const;
 	if (!user || !organizationId) return forbidden;
 
+	const groupAttribute = form.get("groupAttribute");
+	const groupList = form.get("adminGroups");
+	if (typeof groupList === "string" && groupList.length > 12800) {
+		return { status: "error", message: "Enter up to 50 administrator groups." };
+	}
+	const adminGroups =
+		typeof groupList === "string"
+			? groupList
+					.split(/\r?\n/)
+					.map((group) => group.trim())
+					.filter(Boolean)
+			: [];
 	const settings = parseSamlProviderSettings({
 		entryPoint: form.get("entryPoint"),
 		idpIssuer: form.get("idpIssuer"),
 		idpCert: form.get("idpCert"),
 		emailAttribute: form.get("emailAttribute"),
+		firstNameAttribute: form.get("firstNameAttribute"),
+		lastNameAttribute: form.get("lastNameAttribute"),
+		groupMapping:
+			groupAttribute || adminGroups.length
+				? {
+						attribute: groupAttribute,
+						adminGroups,
+					}
+				: undefined,
 	});
 	if (!settings) {
 		return {
 			status: "error",
 			message:
-				"Enter an HTTPS sign-in URL, your provider’s entity ID, one PEM signing certificate, and the email attribute name.",
+				"Check the HTTPS sign-in URL, entity ID, PEM certificate, and attribute names. Group mapping requires an attribute name and up to 50 administrator groups.",
 		};
 	}
 
@@ -45,12 +67,33 @@ export async function saveDirectSamlSettings(
 			isNull(organizations.tombstoneAt),
 		);
 		const [ownerWorkspace] = await tx
-			.select({ id: organizations.id })
+			.select({ metadata: organizations.metadata })
 			.from(organizations)
 			.where(scope)
 			.limit(1)
 			.for("update");
 		if (!ownerWorkspace) return false;
+
+		const previous = readSamlProviderSettings(ownerWorkspace.metadata);
+		if (
+			previous?.groupMapping &&
+			JSON.stringify(previous) !== JSON.stringify(settings)
+		) {
+			await tx
+				.update(organizationMembers)
+				.set({
+					role: sql`${organizationMembers.roleBeforeSaml}`,
+					roleBeforeSaml: null,
+				})
+				.where(
+					and(
+						eq(organizationMembers.organizationId, organizationId),
+						ne(organizationMembers.userId, user.id),
+						ne(organizationMembers.role, "owner"),
+						isNotNull(organizationMembers.roleBeforeSaml),
+					),
+				);
+		}
 		await tx
 			.update(organizations)
 			.set({

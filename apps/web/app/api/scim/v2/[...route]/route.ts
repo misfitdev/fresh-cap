@@ -39,7 +39,7 @@ const userSchemaDefinition = {
 			multiValued: false,
 			required: true,
 			caseExact: false,
-			mutability: "immutable",
+			mutability: "readWrite",
 			returned: "default",
 			uniqueness: "server",
 		},
@@ -420,20 +420,10 @@ const ApiLive = HttpApiBuilder.api(Api).pipe(
 								catch: (error) => error,
 								try: async () => {
 									const fields = readUpdates(payload);
-									if (fields.userName) {
-										const existing = await getNativeDirectoryUser(
-											configuration.organizationId,
-											path.id,
-										);
-										if (existing.email !== fields.userName.toLowerCase())
-											return failure(
-												400,
-												"Directory user names cannot be reassigned.",
-											);
-									}
 									return json(
 										userJson(
 											await updateNativeDirectoryUser(configuration, path.id, {
+												email: fields.userName,
 												active: fields.active,
 												firstName: fields.name?.givenName,
 												lastName: fields.name?.familyName,

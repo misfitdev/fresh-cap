@@ -17,6 +17,19 @@ export const canonicalVideoShareUrl = (url: string) => {
 	return `https://cap.so/s/${match[1]}${match[2] ?? ""}`;
 };
 
+export const shareUrlWithTimestamp = (url: string, seconds: number): string => {
+	const start =
+		Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+	try {
+		const parsed = new URL(url);
+		parsed.searchParams.set("t", String(start));
+		return parsed.toString();
+	} catch {
+		const separator = url.includes("?") ? "&" : "?";
+		return `${url}${separator}t=${start}`;
+	}
+};
+
 export type RichVideoLink = {
 	/** The share URL to copy (may include ?t= timestamp). */
 	url: string;

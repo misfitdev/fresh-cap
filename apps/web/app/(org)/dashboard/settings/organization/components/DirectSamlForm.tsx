@@ -130,6 +130,65 @@ export function DirectSamlForm({
 					className="w-full"
 				/>
 			</label>
+			<div className="grid gap-3 sm:grid-cols-2">
+				<label
+					className="grid gap-1.5 text-sm text-gray-12"
+					htmlFor={`${formId}-firstNameAttribute`}
+				>
+					First name attribute
+					<Input
+						id={`${formId}-firstNameAttribute`}
+						name="firstNameAttribute"
+						defaultValue={settings?.firstNameAttribute}
+						maxLength={255}
+					/>
+				</label>
+				<label
+					className="grid gap-1.5 text-sm text-gray-12"
+					htmlFor={`${formId}-lastNameAttribute`}
+				>
+					Last name attribute
+					<Input
+						id={`${formId}-lastNameAttribute`}
+						name="lastNameAttribute"
+						defaultValue={settings?.lastNameAttribute}
+						maxLength={255}
+					/>
+				</label>
+			</div>
+			<fieldset className="grid gap-3">
+				<legend className="mb-2 text-sm font-medium text-gray-12">
+					Group mapping
+				</legend>
+				<p className="text-[13px] leading-5 text-gray-11">
+					At sign-in, a matching group grants Admin. Other members get Member.
+					The organization owner keeps their role. Clear both fields to restore
+					roles assigned in Fresh Cap.
+				</p>
+				<label
+					className="grid gap-1.5 text-sm text-gray-12"
+					htmlFor={`${formId}-groupAttribute`}
+				>
+					Groups attribute
+					<Input
+						id={`${formId}-groupAttribute`}
+						name="groupAttribute"
+						defaultValue={settings?.groupMapping?.attribute}
+						maxLength={255}
+					/>
+				</label>
+				<label className="grid gap-1.5 text-sm text-gray-12">
+					Administrator groups (one exact group value per line)
+					<textarea
+						name="adminGroups"
+						defaultValue={settings?.groupMapping?.adminGroups.join("\n")}
+						rows={3}
+						maxLength={12800}
+						spellCheck={false}
+						className="w-full rounded-lg border border-gray-6 bg-gray-1 p-3 text-sm text-gray-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-9"
+					/>
+				</label>
+			</fieldset>
 			<div className="flex flex-wrap items-center gap-3">
 				<Button type="submit" disabled={pending}>
 					{pending ? "Saving…" : "Save SAML settings"}

@@ -5,10 +5,12 @@ import {
 	hashChallenge,
 	storeChallenge,
 } from "@cap/database/auth/auth-challenges";
+import { normalizeSignInEmail } from "@cap/database/auth/domain-utils";
 import {
 	issueSamlLoginGrant,
 	SAML_GRANT_COOKIE,
 	SAML_LOGIN_TTL_SECONDS,
+	samlAccountLoginMethod,
 	samlConfiguration,
 } from "@cap/database/auth/saml-login";
 import { authChallenges } from "@cap/database/schema";
@@ -102,7 +104,7 @@ function clientFor(
 	});
 }
 
-async function readSamlResponse(request: NextRequest) {
+async function readSamlForm(request: NextRequest, maxBytes: number) {
 	if (
 		!request.headers
 			.get("content-type")
@@ -119,15 +121,13 @@ async function readSamlResponse(request: NextRequest) {
 		const { done, value } = await reader.read();
 		if (done) break;
 		size += value.byteLength;
-		if (size > SAML_MAX_FORM_BYTES) {
+		if (size > maxBytes) {
 			await reader.cancel();
 			return null;
 		}
 		body += decoder.decode(value, { stream: true });
 	}
-	const fields = new URLSearchParams(body + decoder.decode());
-	const [response, ...duplicates] = fields.getAll("SAMLResponse");
-	return response && !duplicates.length ? response : null;
+	return new URLSearchParams(body + decoder.decode());
 }
 
 export async function handleSamlAuth(
@@ -136,7 +136,7 @@ export async function handleSamlAuth(
 ) {
 	const configuration = await samlConfiguration();
 	if (!configuration) return new NextResponse(null, { status: 404 });
-	const { origin, emailAttribute } = configuration;
+	const { origin } = configuration;
 	const headers = { "Cache-Control": "no-store" };
 	if (request.method === "GET" && action === "metadata") {
 		return new NextResponse(
@@ -149,16 +149,38 @@ export async function handleSamlAuth(
 	if (await isRateLimited("rl_auth_sso_start", { headers: request.headers })) {
 		return new NextResponse(null, { status: 429, headers });
 	}
-	if (request.method === "GET" && action === "start") {
+	if (
+		action === "start" &&
+		(request.method === "GET" || request.method === "POST")
+	) {
+		const fields =
+			request.method === "POST"
+				? await readSamlForm(request, 4096)
+				: request.nextUrl.searchParams;
+		const next = getSafeNextPath(fields?.get("next"), origin);
+		const email =
+			request.method === "POST"
+				? normalizeSignInEmail(fields?.get("email"))
+				: null;
+		if (
+			request.method === "POST" &&
+			(!email ||
+				(await samlAccountLoginMethod(email, configuration.organizationId)) !==
+					"saml")
+		) {
+			const login = new URL("/login", origin);
+			login.searchParams.set("next", next);
+			login.searchParams.set("error", "SsoSignInFailed");
+			return NextResponse.redirect(login, { status: 303, headers });
+		}
 		const nonce = randomBytes(32).toString("base64url");
-		const next = getSafeNextPath(
-			request.nextUrl.searchParams.get("next"),
-			origin,
-		);
 		const destination = await clientFor(
 			configuration,
 			nonce,
-		).getAuthorizeUrlAsync("", undefined);
+		).getAuthorizeUrlAsync(
+			"",
+			email ? { additionalParams: { login_hint: email } } : undefined,
+		);
 		const response = NextResponse.redirect(destination, {
 			status: 303,
 			headers,
@@ -184,20 +206,19 @@ export async function handleSamlAuth(
 	login.searchParams.set("next", getSafeNextPath(returnTo, origin));
 	let grant: string | null = null;
 	try {
-		const SAMLResponse = nonce && (await readSamlResponse(request));
-		if (nonce && SAMLResponse) {
+		const form = nonce
+			? await readSamlForm(request, SAML_MAX_FORM_BYTES)
+			: null;
+		const [SAMLResponse, ...duplicates] = form?.getAll("SAMLResponse") ?? [];
+		if (nonce && SAMLResponse && !duplicates.length) {
 			const { profile } = await clientFor(
 				configuration,
 				nonce,
 			).validatePostResponseAsync({ SAMLResponse });
 			const attributes = profile?.attributes;
-			if (
-				attributes &&
-				typeof attributes === "object" &&
-				Object.hasOwn(attributes, emailAttribute)
-			) {
+			if (attributes && typeof attributes === "object") {
 				grant = await issueSamlLoginGrant(
-					(attributes as Record<string, unknown>)[emailAttribute],
+					attributes as Record<string, unknown>,
 					configuration,
 				);
 			}

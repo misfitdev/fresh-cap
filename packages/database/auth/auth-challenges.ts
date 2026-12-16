@@ -93,17 +93,16 @@ export async function storeChallenge(input: {
 	>;
 	challenge: string;
 	userId: User.UserId | null;
+	database?: Pick<ReturnType<typeof db>, "insert">;
 }) {
-	await deleteExpiredChallenges();
-	await db()
-		.insert(authChallenges)
-		.values({
-			id: nanoId(),
-			userId: input.userId,
-			purpose: input.purpose,
-			secretHash: hashChallenge(input.purpose, input.challenge),
-			expiresAt: new Date(Date.now() + WEBAUTHN_CHALLENGE_TTL_MS),
-		});
+	if (!input.database) await deleteExpiredChallenges();
+	await (input.database ?? db()).insert(authChallenges).values({
+		id: nanoId(),
+		userId: input.userId,
+		purpose: input.purpose,
+		secretHash: hashChallenge(input.purpose, input.challenge),
+		expiresAt: new Date(Date.now() + WEBAUTHN_CHALLENGE_TTL_MS),
+	});
 }
 
 /**

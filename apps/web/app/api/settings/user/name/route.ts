@@ -1,4 +1,5 @@
 import { db } from "@cap/database";
+import { managedProfileOrganization } from "@cap/database/auth/managed-profile";
 import { isCrossSiteCookieWrite } from "@cap/database/auth/request-site";
 import { getCurrentUser } from "@cap/database/auth/session";
 import { users } from "@cap/database/schema";
@@ -13,6 +14,13 @@ export async function POST(request: NextRequest) {
 		console.error("User not found");
 
 		return Response.json({ error: true }, { status: 401 });
+	}
+
+	if (await managedProfileOrganization(user.id)) {
+		return Response.json(
+			{ error: "Your identity provider manages your profile." },
+			{ status: 403 },
+		);
 	}
 
 	await db()

@@ -166,6 +166,7 @@ export interface VideoCallToAction {
 export interface OrganizationDefaultCallToAction extends VideoCallToAction {
 	enabledAt: string;
 	includeExisting?: boolean;
+	publicOnly?: boolean;
 }
 
 export type VideoEditRange = {

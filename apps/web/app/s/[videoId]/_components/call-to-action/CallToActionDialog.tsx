@@ -47,6 +47,7 @@ export type CallToActionDialogTarget =
 			kind: "workspace";
 			organizationId: Organisation.OrganisationId;
 			includeExisting: boolean;
+			publicOnly: boolean;
 	  };
 
 type PendingAction = "save" | "remove" | "inherit";
@@ -140,6 +141,8 @@ export function CallToActionDialog({
 	const [includeExisting, setIncludeExisting] = useState(
 		initialIncludeExisting,
 	);
+	const initialPublicOnly = target.kind === "workspace" && target.publicOnly;
+	const [publicOnly, setPublicOnly] = useState(initialPublicOnly);
 	const [errors, setErrors] = useState<CallToActionErrors>({});
 	const [touched, setTouched] = useState<Record<string, boolean>>({});
 	const [previewMode, setPreviewMode] = useState<PreviewMode>("end");
@@ -155,6 +158,7 @@ export function CallToActionDialog({
 		headline: useId(),
 		playing: useId(),
 		existing: useId(),
+		publicOnly: useId(),
 		form: useId(),
 	};
 
@@ -165,11 +169,18 @@ export function CallToActionDialog({
 		if (!opening) return;
 		setForm(formFromCallToAction(callToAction, brandColor));
 		setIncludeExisting(initialIncludeExisting);
+		setPublicOnly(initialPublicOnly);
 		setErrors({});
 		setTouched({});
 		setPreviewMode("end");
 		setPending(null);
-	}, [open, callToAction, brandColor, initialIncludeExisting]);
+	}, [
+		open,
+		callToAction,
+		brandColor,
+		initialIncludeExisting,
+		initialPublicOnly,
+	]);
 
 	const liveErrors = useMemo(() => {
 		const result = validateCallToAction(form);
@@ -208,6 +219,7 @@ export function CallToActionDialog({
 			? updateOrganizationCallToAction(target.organizationId, {
 					...input,
 					includeExisting,
+					publicOnly,
 				})
 			: updateVideoCallToAction(target.videoId, input);
 
@@ -548,6 +560,28 @@ export function CallToActionDialog({
 								}}
 							/>
 						</label>
+
+						{isWorkspace && (
+							<label
+								htmlFor={ids.publicOnly}
+								className="flex cursor-pointer items-start gap-4 rounded-xl border border-gray-4 bg-gray-2 p-4 transition-colors hover:border-gray-5"
+							>
+								<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+									<span className="text-[13px] font-medium text-gray-12">
+										Public videos only
+									</span>
+									<span className="text-xs leading-relaxed text-gray-10">
+										Apply the default to videos with public links, including
+										links that require an email or password.
+									</span>
+								</span>
+								<Switch
+									id={ids.publicOnly}
+									checked={publicOnly}
+									onCheckedChange={setPublicOnly}
+								/>
+							</label>
+						)}
 
 						{isWorkspace && (
 							<label

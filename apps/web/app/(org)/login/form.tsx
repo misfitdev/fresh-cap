@@ -58,11 +58,7 @@ const passkeySignInErrors: Record<
 	failed: "Could not sign in with a passkey. Try again.",
 };
 
-export function LoginForm({
-	samlAuthAvailable,
-}: {
-	samlAuthAvailable: boolean;
-}) {
+export function LoginForm() {
 	const searchParams = useSearchParams();
 	const router = useRouter();
 	const next = searchParams?.get("next");
@@ -92,7 +88,6 @@ export function LoginForm({
 	const passkeySignInPending = useRef(false);
 	const mobileAppleSignInStarted = useRef(false);
 	const mobileGoogleSignInStarted = useRef(false);
-	const samlCompletionStarted = useRef(false);
 	const workosSignInStarted = useRef(false);
 	const workosSignInPending = useRef(false);
 	const loginFormMounted = useRef(false);
@@ -102,13 +97,6 @@ export function LoginForm({
 		[next],
 	);
 	const publicEnv = usePublicEnv();
-	const samlCompletion = searchParams?.get("saml") === "1";
-	useEffect(() => {
-		if (!samlAuthAvailable || !samlCompletion || samlCompletionStarted.current)
-			return;
-		samlCompletionStarted.current = true;
-		void signIn("saml", { callbackUrl: getNextPath() ?? "/dashboard" });
-	}, [getNextPath, samlAuthAvailable, samlCompletion]);
 	const handleGoogleOneTapCredential = useCallback(
 		(credential: string) => {
 			void signInWithGoogleOneTap({
@@ -319,12 +307,6 @@ export function LoginForm({
 			if (!signedIn && loginFormMounted.current) setPasskeyLoading(false);
 		}
 	}, [getNextPath]);
-
-	const handleSamlSignIn = () => {
-		cancelGoogleOneTap();
-		const params = new URLSearchParams({ next: getNextPath() ?? "/dashboard" });
-		window.location.assign(`/api/auth/saml/start?${params}`);
-	};
 
 	const handleOidcSignIn = useCallback(() => {
 		cancelGoogleOneTap();
@@ -598,8 +580,6 @@ export function LoginForm({
 											oauthError={oauthError}
 											handleGoogleSignIn={handleGoogleSignIn}
 											handleOidcSignIn={handleOidcSignIn}
-											handleSamlSignIn={handleSamlSignIn}
-											samlAuthAvailable={samlAuthAvailable}
 											passkeySupported={passkeySupported}
 											passkeyLoading={passkeyLoading}
 											handlePasskeySignIn={handlePasskeySignIn}
@@ -704,8 +684,6 @@ const NormalLogin = ({
 	oauthError,
 	handleGoogleSignIn,
 	handleOidcSignIn,
-	handleSamlSignIn,
-	samlAuthAvailable,
 	passkeySupported,
 	passkeyLoading,
 	handlePasskeySignIn,
@@ -718,8 +696,6 @@ const NormalLogin = ({
 	oauthError: boolean;
 	handleGoogleSignIn: () => void;
 	handleOidcSignIn: () => void;
-	handleSamlSignIn: () => void;
-	samlAuthAvailable: boolean;
 	passkeySupported: boolean;
 	passkeyLoading: boolean;
 	handlePasskeySignIn: () => void;
@@ -785,7 +761,6 @@ const NormalLogin = ({
 			{(publicEnv.googleAuthAvailable ||
 				publicEnv.workosAuthAvailable ||
 				publicEnv.oidcAuthAvailable ||
-				samlAuthAvailable ||
 				passkeySupported) && (
 				<>
 					<div className="flex gap-4 items-center mt-4 mb-4">
@@ -848,19 +823,6 @@ const NormalLogin = ({
 							>
 								<LucideArrowUpRight size={20} />
 								Login with {publicEnv.oidcName}
-							</MotionButton>
-						)}
-						{samlAuthAvailable && (
-							<MotionButton
-								variant="gray"
-								type="button"
-								className="w-full"
-								layout
-								onClick={handleSamlSignIn}
-								disabled={loading || emailSent}
-							>
-								<LucideArrowUpRight size={20} />
-								Login with SAML SSO
 							</MotionButton>
 						)}
 						{publicEnv.workosAuthAvailable && (

@@ -2,6 +2,7 @@ import "server-only";
 
 import { canAddFirstPasskeyWithoutCode } from "@cap/database/auth/fresh-sign-in";
 import { countPasskeys } from "@cap/database/auth/passkeys";
+import { samlConfiguration } from "@cap/database/auth/saml-login";
 import { getSession } from "@cap/database/auth/session";
 import type { users } from "@cap/database/schema";
 
@@ -26,7 +27,7 @@ export async function shouldOfferPasskey(user: PromptUser, now = Date.now()) {
 		if (passkeyPromptSnoozed(user.preferences, now)) return false;
 		if (!canAddFirstPasskeyWithoutCode(await getSession(), user.id, now))
 			return false;
-		return (await countPasskeys(user.id)) === 0;
+		return !(await samlConfiguration()) && (await countPasskeys(user.id)) === 0;
 	} catch (error) {
 		console.error("[passkeys] Could not decide on the passkey prompt", {
 			error: error instanceof Error ? error.message : String(error),

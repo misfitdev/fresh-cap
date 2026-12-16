@@ -1,3 +1,7 @@
+import {
+	primaryOrganizationDeletionMessage,
+	primaryOrganizationId,
+} from "@cap/database/primary-organization";
 import { releaseProSeatSubscription } from "@cap/database/pro-seat-subscription";
 import * as Db from "@cap/database/schema";
 import { CurrentUser, Organisation, Policy } from "@cap/web-domain";
@@ -74,6 +78,11 @@ export class Organisations extends Effect.Service<Organisations>()(
 				const user = yield* CurrentUser;
 
 				yield* Policy.withPolicy(policy.isOwner(id))(Effect.void);
+				if ((yield* db.use(primaryOrganizationId)) === id) {
+					return yield* new Policy.PolicyDeniedError({
+						reason: primaryOrganizationDeletionMessage,
+					});
+				}
 
 				const organisation = yield* db
 					.use((db) =>
@@ -269,6 +278,9 @@ export class Organisations extends Effect.Service<Organisations>()(
 						await tx
 							.delete(Db.organizationInvites)
 							.where(Dz.eq(Db.organizationInvites.organizationId, id));
+						await tx
+							.delete(Db.slackNotificationLinks)
+							.where(Dz.eq(Db.slackNotificationLinks.organizationId, id));
 						await tx
 							.delete(Db.integrationInstallations)
 							.where(Dz.eq(Db.integrationInstallations.organizationId, id));

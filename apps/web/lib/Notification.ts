@@ -8,9 +8,12 @@ import { serverEnv } from "@cap/env";
 import type { Notification, NotificationBase } from "@cap/web-api-contract";
 import { Comment, User, Video } from "@cap/web-domain";
 import { and, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { start } from "workflow/api";
 import type { UserPreferences } from "@/app/(org)/dashboard/dashboard-data";
 import { getSessionHash } from "@/lib/anonymous-names";
 import { queueNotificationPush } from "@/lib/mobile-push";
+import { slackNotificationWorkflow } from "@/workflows/slack-notification";
+import { slackNotificationLinkId } from "./slack/notification-delivery";
 
 export type NotificationType = Notification["type"];
 
@@ -56,6 +59,18 @@ const isDuplicateEntryError = (error: unknown) => {
 		`${duplicateEntryError.sqlMessage ?? ""} ${duplicateEntryError.message ?? ""}`.trim();
 	return message.includes("dedup_key_idx");
 };
+
+async function queueSlackNotification(notificationId: string) {
+	try {
+		const linkId = await slackNotificationLinkId(notificationId);
+		if (linkId)
+			await start(slackNotificationWorkflow, [notificationId, linkId]);
+	} catch {
+		console.error("[slack] Could not queue a personal notification", {
+			notificationId,
+		});
+	}
+}
 
 export async function createNotification(
 	notification: CreateNotificationInput,
@@ -169,6 +184,8 @@ export async function createNotification(
 				content: notification.comment.content,
 			});
 
+			await queueSlackNotification(notificationId);
+
 			return { success: true, notificationId };
 		}
 
@@ -251,6 +268,8 @@ export async function createNotification(
 			authorId: notification.authorId,
 			content: "comment" in notification ? notification.comment.content : null,
 		});
+
+		await queueSlackNotification(notificationId);
 
 		if (type === "comment") {
 			await sendNewCommentEmail({
@@ -408,8 +427,9 @@ export async function createAnonymousViewNotification({
 		if (Number(recentNotificationCount?.count ?? 0) >= ANON_NOTIF_MAX_PER_VIDEO)
 			return;
 
+		const notificationId = nanoId();
 		await database.insert(notifications).values({
-			id: nanoId(),
+			id: notificationId,
 			orgId: videoWithOwner.activeOrganizationId,
 			recipientId: videoWithOwner.ownerId,
 			type: "anon_view",
@@ -424,6 +444,7 @@ export async function createAnonymousViewNotification({
 			videoId,
 			anonName,
 		});
+		await queueSlackNotification(notificationId);
 	} catch (error) {
 		if (isDuplicateEntryError(error)) return;
 		throw error;

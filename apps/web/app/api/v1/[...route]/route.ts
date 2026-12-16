@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
 import { isEmailShape } from "@cap/database/auth/domain-utils";
+import { managedProfileOrganization } from "@cap/database/auth/managed-profile";
 import { revokeAllCredentials } from "@cap/database/auth/revoke-credentials";
 import {
 	isStripeCustomerOwnedByAnotherUser,
@@ -16,6 +17,7 @@ import {
 import { sendEmail } from "@cap/database/emails/config";
 import { OrganizationInvite } from "@cap/database/emails/organization-invite";
 import { nanoId } from "@cap/database/helpers";
+import { primaryOrganizationId } from "@cap/database/primary-organization";
 import { releaseProSeatSubscription } from "@cap/database/pro-seat-subscription";
 import * as Db from "@cap/database/schema";
 import { serverSecrets } from "@cap/database/server-secrets";
@@ -2389,6 +2391,9 @@ const queueAgentOrganizationDelete = Effect.fn("Agent.queueOrganizationDelete")(
 					.limit(1)
 					.for("update");
 				if (!organization) return { state: "not_found" };
+				if ((await primaryOrganizationId(tx)) === organizationId) {
+					return { state: "forbidden" };
+				}
 				await tx.insert(Db.agentApiOperations).values({
 					id: operationId,
 					userId: principal.id,
@@ -5801,6 +5806,7 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 									.select({
 										userId: Db.organizationMembers.userId,
 										role: Db.organizationMembers.role,
+										roleBeforeSaml: Db.organizationMembers.roleBeforeSaml,
 									})
 									.from(Db.organizationMembers)
 									.where(
@@ -5815,6 +5821,7 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 									.limit(1)
 									.for("update");
 								if (!organization || !member) return { state: "not_found" };
+								if (member.roleBeforeSaml) return { state: "forbidden" };
 								const targetRole = getEffectiveOrganizationRole({
 									userId: member.userId,
 									ownerId: organization.ownerId,
@@ -6109,6 +6116,17 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 											sql`LOWER(TRIM(${Db.organizationInvites.invitedEmail})) = ${member.email.toLowerCase()}`,
 										),
 									);
+								await tx
+									.delete(Db.slackNotificationLinks)
+									.where(
+										and(
+											eq(
+												Db.slackNotificationLinks.organizationId,
+												path.organizationId,
+											),
+											eq(Db.slackNotificationLinks.userId, member.userId),
+										),
+									);
 								const now = new Date();
 								return {
 									state: "success",
@@ -6160,6 +6178,9 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 							requestId,
 							decodeReplay: Schema.decodeUnknownSync(Agent.AgentMeResponse),
 							execute: async (tx) => {
+								if (await managedProfileOrganization(principal.id, tx)) {
+									return { state: "forbidden" };
+								}
 								if (payload.defaultOrganizationId) {
 									const [membership] = await tx
 										.select({ id: Db.organizationMembers.id })

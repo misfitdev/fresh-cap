@@ -524,6 +524,7 @@ async function EmbedContent({
 							videoSettings: video.settings,
 							organizationSettings: video.orgSettings,
 							videoCreatedAt: video.createdAt,
+							isPublic: video.public,
 						}).callToAction
 					: null
 			}

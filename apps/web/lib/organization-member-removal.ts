@@ -4,6 +4,7 @@ import { releaseProSeatSubscription } from "@cap/database/pro-seat-subscription"
 import {
 	organizationInvites,
 	organizationMembers,
+	slackNotificationLinks,
 	spaceMembers,
 	spaces,
 	users,
@@ -63,6 +64,15 @@ export async function deleteOrganizationMembership(
 			and(
 				eq(organizationInvites.organizationId, organizationId),
 				eq(organizationInvites.invitedEmail, member.email.toLowerCase()),
+			),
+		);
+
+	await tx
+		.delete(slackNotificationLinks)
+		.where(
+			and(
+				eq(slackNotificationLinks.organizationId, organizationId),
+				eq(slackNotificationLinks.userId, member.userId),
 			),
 		);
 

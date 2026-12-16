@@ -342,6 +342,14 @@ const User = () => {
 				showCondition: true,
 			},
 			{
+				name: "Notifications",
+				icon: <FontAwesomeIcon icon={faBell} className="size-3.5" />,
+				href: "/dashboard/settings/notifications",
+				onClick: () => setMenuOpen(false),
+				iconClassName: "text-gray-11 group-hover:text-gray-12",
+				showCondition: true,
+			},
+			{
 				name: "Sign Out",
 				icon: <LogoutIcon />,
 				onClick: () => {

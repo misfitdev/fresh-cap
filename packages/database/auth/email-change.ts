@@ -36,6 +36,7 @@ import {
 	isEmailBlockedFromSignup,
 	normalizeSignInEmail,
 } from "./domain-utils.ts";
+import { samlManagedOrganizationId } from "./saml-login.ts";
 import { getSsoEmailDomain, getWorkOS, normalizeSsoDomain } from "./sso.ts";
 
 export const EMAIL_CHANGE_CODE_TTL_MS = 10 * 60 * 1000;
@@ -138,7 +139,11 @@ async function isEmailManagedLocally(
 			)
 			.limit(1),
 	]);
-	return Boolean(ssoAccount || directoryUser);
+	return Boolean(
+		ssoAccount ||
+			directoryUser ||
+			(await samlManagedOrganizationId(user.id, database)),
+	);
 }
 
 /**

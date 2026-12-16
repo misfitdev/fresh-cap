@@ -105,7 +105,8 @@ export function SlackIntegration({
 				<div className="flex-1 min-w-0">
 					<p className="text-[13px] font-medium text-gray-12">Slack</p>
 					<p className="text-[11px] text-gray-9">
-						Play public Fresh Cap recordings directly inside Slack.
+						Play public recordings in Slack and let people opt in to personal
+						notifications.
 					</p>
 				</div>
 				<span
@@ -164,7 +165,7 @@ export function SlackIntegration({
 				<div className="flex items-center justify-between gap-3">
 					<p className="text-[12px] text-gray-10">
 						{configured
-							? "Install the Slack integration in each workspace where links should open as inline players."
+							? "Reconnect existing installations to enable personal notifications."
 							: credentialOrigin
 								? "Save your Slack app credentials to connect a workspace."
 								: "Add the Slack app credentials and database encryption key to this deployment before connecting a workspace."}

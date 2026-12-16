@@ -1,5 +1,6 @@
 "use client";
 
+import { buildEnv } from "@cap/env";
 import { useDashboardContext } from "../../../Contexts";
 import { SettingsCard, SettingsSection } from "../_components/settings-ui";
 import AccessEmailDomain from "./AccessEmailDomain";
@@ -24,7 +25,7 @@ export const OrganizationDetailsCard = () => {
 			</SettingsSection>
 			<SettingsSection title="Shareable links">
 				<SettingsCard>
-					<CustomDomain />
+					{buildEnv.NEXT_PUBLIC_IS_CAP === "true" && <CustomDomain />}
 					<ShareableLinkIcon />
 					<ShareableLinkBrandColor />
 				</SettingsCard>
