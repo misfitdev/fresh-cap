@@ -9,8 +9,40 @@ import { formatDuration, renderVideoOg } from "../../lib/og/video-og";
 import {
 	canonicalVideoShareUrl,
 	richVideoLinkHtml,
+	shareUrlWithTimestamp,
 	videoPreviewImageUrl,
 } from "../../lib/video-share-clipboard";
+
+const URL_UNDER_TEST = "https://cap.so/s/abc123";
+
+describe("shareUrlWithTimestamp", () => {
+	it("adds `t` in seconds", () => {
+		expect(shareUrlWithTimestamp(URL_UNDER_TEST, 83)).toBe(
+			"https://cap.so/s/abc123?t=83",
+		);
+	});
+
+	it("floors fractional positions", () => {
+		expect(shareUrlWithTimestamp(URL_UNDER_TEST, 83.94)).toBe(
+			"https://cap.so/s/abc123?t=83",
+		);
+	});
+
+	it("keeps existing query params and replaces an existing `t`", () => {
+		expect(
+			shareUrlWithTimestamp("https://cap.so/s/abc123?t=5&autoplay=true", 42),
+		).toBe("https://cap.so/s/abc123?t=42&autoplay=true");
+	});
+
+	it("clamps negative and non-finite positions to zero", () => {
+		expect(shareUrlWithTimestamp(URL_UNDER_TEST, -12)).toBe(
+			"https://cap.so/s/abc123?t=0",
+		);
+		expect(shareUrlWithTimestamp(URL_UNDER_TEST, Number.NaN)).toBe(
+			"https://cap.so/s/abc123?t=0",
+		);
+	});
+});
 
 const pngSize = (buf: Buffer) => {
 	// PNG: 8-byte signature, IHDR length+type, then width/height (big endian).

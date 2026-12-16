@@ -13,7 +13,6 @@ import {
 import type { ViewerSettingKey } from "@cap/web-backend";
 import { getCustomThumbnailMetadata } from "@cap/web-backend/src/Storage/custom-thumbnail";
 import { faChartSimple } from "@fortawesome/free-solid-svg-icons/faChartSimple";
-import { faChevronDown } from "@fortawesome/free-solid-svg-icons/faChevronDown";
 import { faEllipsis } from "@fortawesome/free-solid-svg-icons/faEllipsis";
 import { faGear } from "@fortawesome/free-solid-svg-icons/faGear";
 import { faLock } from "@fortawesome/free-solid-svg-icons/faLock";
@@ -58,6 +57,7 @@ import { getClientErrorMessage } from "@/lib/client-error-message";
 import type { ShareDashboardDestination } from "@/lib/share-dashboard-destination";
 import {
 	copyRichVideoLink,
+	shareUrlWithTimestamp,
 	videoPreviewImageUrl,
 } from "@/lib/video-share-clipboard";
 import { usePublicEnv } from "@/utils/public-env";
@@ -71,15 +71,6 @@ import { fromNow } from "./utils/from-now";
 import { VideoDownloadMenu } from "./VideoDownloadMenu";
 
 /**
- * Off the header's critical path: brand SVGs and the embed snippet are dead
- * weight for the (many) viewers who never open the share sheet. Hovering the
- * button warms the chunk, so the click still feels instant.
- */
-const importShareLinkDialog = () => import("./ShareLinkDialog");
-const ShareLinkDialog = dynamic(importShareLinkDialog, { ssr: false });
-
-/**
- * Same treatment for the rest of the header's interaction-only surfaces. The
  * owner dialogs and the upgrade modal (which carries the Rive animation
  * runtime) are mounted behind latches; the two RPC-backed pieces additionally
  * keep the Effect runtime chunk out of every plain page view.
@@ -87,13 +78,11 @@ const ShareLinkDialog = dynamic(importShareLinkDialog, { ssr: false });
 const importUpgradeModal = () =>
 	import("@/components/UpgradeModal").then((m) => m.UpgradeModal);
 const UpgradeModal = dynamic(importUpgradeModal, { ssr: false });
-const SharingDialog = dynamic(
-	() =>
-		import("@/app/(org)/dashboard/caps/components/SharingDialog").then(
-			(m) => m.SharingDialog,
-		),
-	{ ssr: false },
-);
+const importSharingDialog = () =>
+	import("@/app/(org)/dashboard/caps/components/SharingDialog").then(
+		(m) => m.SharingDialog,
+	);
+const SharingDialog = dynamic(importSharingDialog, { ssr: false });
 const MoveItemsDialog = dynamic(
 	() =>
 		import("@/app/(org)/dashboard/caps/components/MoveItemsDialog").then(
@@ -231,10 +220,9 @@ export const ShareHeader = ({
 	const [isTitleRevealing, setIsTitleRevealing] = useState(false);
 	const [upgradeModalOpen, setUpgradeModalOpenRaw] = useState(false);
 	const [isSharingDialogOpen, setIsSharingDialogOpenRaw] = useState(false);
-	const [isShareLinkDialogOpen, setIsShareLinkDialogOpen] = useState(false);
+	const [shareStartTime, setShareStartTime] = useState(0);
 	// Latched so each lazy chunk is only ever pulled in once, and so a dialog
 	// keeps its exit animation instead of being torn out of the tree on close.
-	const [shareLinkDialogMounted, setShareLinkDialogMounted] = useState(false);
 	const [upgradeModalMounted, setUpgradeModalMounted] = useState(false);
 	const [sharingDialogMounted, setSharingDialogMounted] = useState(false);
 	const [settingsDialogMounted, setSettingsDialogMounted] = useState(false);
@@ -252,7 +240,13 @@ export const ShareHeader = ({
 		setUpgradeModalOpenRaw(open);
 	};
 	const setIsSharingDialogOpen = (open: boolean) => {
-		if (open) setSharingDialogMounted(true);
+		if (open) {
+			const time = document.querySelector("video")?.currentTime ?? 0;
+			setShareStartTime(
+				Number.isFinite(time) && time > 0 ? Math.floor(time) : 0,
+			);
+			setSharingDialogMounted(true);
+		}
 		setIsSharingDialogOpenRaw(open);
 	};
 	const setIsSettingsDialogOpen = (open: boolean) => {
@@ -522,17 +516,12 @@ export const ShareHeader = ({
 
 	const handleCopyLink = (withTimestamp: boolean) => {
 		const link = withTimestamp
-			? `${getVideoLink()}?t=${capturedTime}`
+			? shareUrlWithTimestamp(getVideoLink(), capturedTime)
 			: getVideoLink();
 		copyShareLink(link);
 		setShowCopyOptions(false);
 		setLinkCopied(true);
 		setTimeout(() => setLinkCopied(false), 2000);
-	};
-
-	const openShareLinkDialog = () => {
-		setShareLinkDialogMounted(true);
-		setIsShareLinkDialogOpen(true);
 	};
 
 	const handleSharingUpdated = () => {
@@ -584,20 +573,13 @@ export const ShareHeader = ({
 
 		return (
 			<Tooltip content={audience.tooltip} position="bottom">
-				<Button
-					className="min-w-0 max-w-full gap-1.5 px-3"
-					size="xs"
-					variant="outline"
-					aria-label={`Sharing: ${audience.label}. Click to manage access.`}
-					onClick={() => setIsSharingDialogOpen(true)}
-				>
-					<AudienceIcon className="size-3.5 shrink-0 text-gray-11" />
-					<span className="truncate">{audience.label}</span>
-					<FontAwesomeIcon
-						className="size-2.5 shrink-0 text-gray-10"
-						icon={faChevronDown}
+				<span className="inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-gray-4 px-3 text-xs font-medium text-gray-11">
+					<AudienceIcon
+						className="size-3.5 shrink-0 text-gray-10"
+						aria-hidden
 					/>
-				</Button>
+					<span className="truncate">{audience.label}</span>
+				</span>
 			</Tooltip>
 		);
 	};
@@ -614,12 +596,12 @@ export const ShareHeader = ({
 			size="xs"
 			variant="blue"
 			aria-label="Share this Cap"
-			onClick={openShareLinkDialog}
+			onClick={() => setIsSharingDialogOpen(true)}
 			onPointerEnter={() => {
-				void importShareLinkDialog();
+				void importSharingDialog();
 			}}
 			onFocus={() => {
-				void importShareLinkDialog();
+				void importSharingDialog();
 			}}
 		>
 			<FontAwesomeIcon className="size-3" icon={faShare} />
@@ -895,23 +877,9 @@ export const ShareHeader = ({
 					user={user}
 					onUpgradeRequest={setUpgradeModalOpen}
 					shareUrl={getVideoLink()}
-				/>
-			)}
-			{shareLinkDialogMounted && (
-				<ShareLinkDialog
-					open={isShareLinkDialogOpen}
-					onOpenChange={setIsShareLinkDialogOpen}
-					videoId={data.id}
-					videoTitle={displayTitle}
-					shareUrl={getVideoLink()}
-					isPublic={Boolean(data.public)}
-					isSignedIn={Boolean(user)}
 					canManageAccess={Boolean(isOwner)}
-					onManageAccess={() => {
-						setIsShareLinkDialogOpen(false);
-						setIsSharingDialogOpen(true);
-					}}
 					ownerIsPro={data.owner.isPro}
+					startTime={shareStartTime}
 				/>
 			)}
 			{isOwner && (
@@ -1275,18 +1243,6 @@ export const ShareHeader = ({
 														</p>
 													</DropdownMenuItem>
 													<DropdownMenuSeparator className="sm:hidden" />
-													<DropdownMenuItem
-														onClick={() => setIsSharingDialogOpen(true)}
-														className="flex items-center gap-2 rounded-lg"
-													>
-														<FontAwesomeIcon
-															className="size-3"
-															icon={faShare}
-														/>
-														<p className="text-sm text-gray-12">
-															Sharing & access
-														</p>
-													</DropdownMenuItem>
 													{canMoveToFolder && (
 														<DropdownMenuItem
 															onClick={() => {

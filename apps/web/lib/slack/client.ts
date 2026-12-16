@@ -7,6 +7,16 @@ export const SLACK_BOT_SCOPES = [
 	"links.embed:write",
 ] as const;
 
+export const SLACK_DM_SCOPES = ["commands", "chat:write", "im:write"] as const;
+
+export function slackSupportsNotifications(metadata: Record<string, unknown>) {
+	const { scopes } = metadata;
+	return (
+		Array.isArray(scopes) &&
+		SLACK_DM_SCOPES.every((scope) => scopes.includes(scope))
+	);
+}
+
 type SlackConfig = {
 	clientId: string;
 	clientSecret: string;
@@ -72,13 +82,18 @@ export const getSlackConfig = async (): Promise<SlackConfig | null> => {
 export const buildSlackInstallUrl = ({
 	config,
 	state,
+	personalNotifications = false,
 }: {
 	config: SlackConfig;
 	state: string;
+	personalNotifications?: boolean;
 }) => {
 	const url = new URL("https://slack.com/oauth/v2/authorize");
 	url.searchParams.set("client_id", config.clientId);
-	url.searchParams.set("scope", SLACK_BOT_SCOPES.join(","));
+	const scopes = personalNotifications
+		? [...SLACK_BOT_SCOPES, ...SLACK_DM_SCOPES]
+		: SLACK_BOT_SCOPES;
+	url.searchParams.set("scope", scopes.join(","));
 	url.searchParams.set("redirect_uri", config.redirectUrl);
 	url.searchParams.set("state", state);
 	return url.toString();
@@ -211,3 +226,48 @@ export const sendSlackUnfurl = async ({
 		}
 	}
 };
+
+export async function sendSlackNotification(input: {
+	token: string;
+	userId: string;
+	text: string;
+	fetchImpl?: typeof fetch;
+}) {
+	const call = async (
+		method: "conversations.open" | "chat.postMessage",
+		fields: Record<string, unknown>,
+	) => {
+		const response = await (input.fetchImpl ?? fetch)(
+			`https://slack.com/api/${method}`,
+			{
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${input.token}`,
+					"Content-Type": "application/json; charset=utf-8",
+				},
+				body: JSON.stringify(fields),
+				signal: AbortSignal.timeout(10_000),
+			},
+		);
+		if (response.status === 429) return "rate_limited" as const;
+		const body = await parseSlackResponse(response);
+		if (!response.ok || body.ok !== true) return null;
+		return body;
+	};
+
+	const channel = await call("conversations.open", { users: input.userId });
+	if (channel === "rate_limited") return "rate_limited";
+	const id = (channel?.channel as { id?: unknown } | undefined)?.id;
+	if (typeof id !== "string" || !id.startsWith("D")) return "failed";
+	const result = await call("chat.postMessage", {
+		channel: id,
+		text: input.text,
+		unfurl_links: false,
+		unfurl_media: false,
+	});
+	return result === "rate_limited"
+		? "rate_limited"
+		: result
+			? "sent"
+			: "failed";
+}

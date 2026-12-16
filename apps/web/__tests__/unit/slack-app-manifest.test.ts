@@ -25,7 +25,7 @@ type SlackAppManifest = {
 };
 
 describe("Slack app manifest", () => {
-	it("declares the complete and minimal video unfurl contract", () => {
+	it("declares scopes for video unfurls and personal notifications", () => {
 		const manifest = JSON.parse(
 			readFileSync(join(process.cwd(), "slack-app-manifest.json"), "utf8"),
 		) as SlackAppManifest;
@@ -39,6 +39,9 @@ describe("Slack app manifest", () => {
 			"links:read",
 			"links:write",
 			"links.embed:write",
+			"commands",
+			"chat:write",
+			"im:write",
 		]);
 		expect(manifest.oauth_config.redirect_urls).toEqual([
 			"https://cap.so/api/integrations/slack/callback",

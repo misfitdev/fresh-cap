@@ -170,6 +170,7 @@ export type WorkspaceCallToAction = {
 	callToAction: ShareCallToAction;
 	enabledAt: string;
 	includeExisting: boolean;
+	publicOnly: boolean;
 };
 
 export function parseWorkspaceCallToAction(
@@ -187,6 +188,7 @@ export function parseWorkspaceCallToAction(
 		callToAction,
 		enabledAt,
 		includeExisting: stored.includeExisting === true,
+		publicOnly: stored.publicOnly === true,
 	};
 }
 
@@ -215,14 +217,18 @@ export function resolveShareCallToAction({
 	videoSettings,
 	organizationSettings,
 	videoCreatedAt,
+	isPublic,
 }: {
 	videoSettings: unknown;
 	organizationSettings: unknown;
 	videoCreatedAt: Date | string | null | undefined;
+	isPublic: boolean;
 }): ResolvedCallToAction {
 	const workspace = parseWorkspaceCallToAction(organizationSettings);
 	const workspaceCallToAction =
-		workspace && workspaceCallToActionCoversVideo(workspace, videoCreatedAt)
+		workspace &&
+		(!workspace.publicOnly || isPublic) &&
+		workspaceCallToActionCoversVideo(workspace, videoCreatedAt)
 			? workspace.callToAction
 			: null;
 

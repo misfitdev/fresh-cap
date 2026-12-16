@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@cap/database";
+import { managedProfileOrganization } from "@cap/database/auth/managed-profile";
 import { revokeAllCredentials } from "@cap/database/auth/revoke-credentials";
 import { getCurrentUser } from "@cap/database/auth/session";
 import { nanoId } from "@cap/database/helpers";
@@ -43,6 +44,10 @@ export async function patchAccountSettings(
 ) {
 	const currentUser = await getCurrentUser();
 	if (!currentUser) throw new Error("Unauthorized");
+
+	if (await managedProfileOrganization(currentUser.id)) {
+		throw new Error("Your identity provider manages your profile.");
+	}
 
 	const updatePayload: Partial<{
 		name: string;

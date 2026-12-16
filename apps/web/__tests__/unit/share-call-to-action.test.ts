@@ -307,6 +307,7 @@ describe("workspace call to action", () => {
 			},
 			enabledAt: stored.enabledAt,
 			includeExisting: false,
+			publicOnly: false,
 		});
 	});
 
@@ -325,11 +326,13 @@ describe("workspace call to action", () => {
 		videoSettings: unknown,
 		videoCreatedAt: Date | string | null,
 		extra: Record<string, unknown> = {},
+		isPublic = false,
 	) =>
 		resolveShareCallToAction({
 			videoSettings,
 			organizationSettings: organizationSettings(extra),
 			videoCreatedAt,
+			isPublic,
 		});
 
 	it("applies to videos made at or after the moment it was set", () => {
@@ -350,6 +353,19 @@ describe("workspace call to action", () => {
 		expect(
 			resolve({}, "2020-01-01T00:00:00.000Z", { includeExisting: true }).source,
 		).toBe("workspace");
+	});
+
+	it("limits a public-only default to publicly shared videos", () => {
+		const settings = { publicOnly: true, includeExisting: true };
+		expect(resolve({}, null, settings).callToAction).toBeNull();
+		expect(resolve({}, null, settings, true).source).toBe("workspace");
+		expect(resolve({ callToAction: false }, null, settings, true).source).toBe(
+			"off",
+		);
+		const own = {
+			callToAction: { label: "Mine", url: "https://example.com/" },
+		};
+		expect(resolve(own, null, settings).source).toBe("video");
 	});
 
 	it("lets a video's own call to action win", () => {
@@ -385,6 +401,7 @@ describe("workspace call to action", () => {
 				},
 				organizationSettings: { disableComments: true },
 				videoCreatedAt: new Date(),
+				isPublic: false,
 			}),
 		).toMatchObject({ source: "video", workspaceCallToAction: null });
 		expect(
@@ -392,6 +409,7 @@ describe("workspace call to action", () => {
 				videoSettings: { callToAction: false },
 				organizationSettings: null,
 				videoCreatedAt: new Date(),
+				isPublic: false,
 			}).callToAction,
 		).toBeNull();
 	});

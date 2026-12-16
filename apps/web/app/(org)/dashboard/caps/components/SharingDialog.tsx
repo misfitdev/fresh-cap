@@ -14,9 +14,9 @@ import { faCopy } from "@fortawesome/free-solid-svg-icons/faCopy";
 import { faShareNodes } from "@fortawesome/free-solid-svg-icons/faShareNodes";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Check, Globe2, Lock, Search } from "lucide-react";
+import { Check, Globe2, Lock, Mail, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { shareCap } from "@/actions/caps/share";
 import { getVideoEmailGate } from "@/actions/videos/email-gate";
@@ -42,6 +42,8 @@ import { SignedImageUrl } from "@/components/SignedImageUrl";
 import { VideoLeadsDownload } from "@/components/VideoLeadsDownload";
 import { getClientErrorMessage } from "@/lib/client-error-message";
 import { buildEmbedCode } from "@/lib/embed-code";
+import { formatClock } from "@/lib/player-time";
+import { shareUrlWithTimestamp } from "@/lib/video-share-clipboard";
 import { videoShareUrl } from "@/lib/video-share-url";
 import { usePublicEnv } from "@/utils/public-env";
 
@@ -71,6 +73,9 @@ interface SharingDialogProps {
 	user?: CurrentUser | null;
 	onUpgradeRequest?: (open: boolean) => void;
 	shareUrl?: string;
+	canManageAccess?: boolean;
+	ownerIsPro?: boolean;
+	startTime?: number;
 }
 
 export const SharingDialog: React.FC<SharingDialogProps> = ({
@@ -91,6 +96,9 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 	user: propUser,
 	onUpgradeRequest: propOnUpgradeRequest,
 	shareUrl: propShareUrl,
+	canManageAccess = true,
+	ownerIsPro,
+	startTime = 0,
 }) => {
 	const {
 		spacesData: contextSpacesData,
@@ -115,6 +123,7 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 		Set<string>
 	>(new Set());
 	const [publicToggle, setPublicToggle] = useState(isPublic);
+	const publicShareId = useId();
 	const [initialPublicState, setInitialPublicState] = useState(isPublic);
 	const [linkAnyone, setLinkAnyone] = useState(linkOpenToAnyone);
 	const linkAccessChanged =
@@ -127,6 +136,8 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 		useState(hasPassword);
 	const tabs = ["Share", "Embed"] as const;
 	const [activeTab, setActiveTab] = useState<(typeof tabs)[number]>("Share");
+	const [includeTimestamp, setIncludeTimestamp] = useState(false);
+	const linkStartTime = includeTimestamp && startTime > 0 ? startTime : null;
 	const [viewerEmail, setViewerEmail] = useState("");
 	const router = useRouter();
 	const { webUrl } = usePublicEnv();
@@ -136,16 +147,22 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 	const emailGate = useQuery({
 		queryKey: ["video-email-gate", capId],
 		queryFn: () => getVideoEmailGate(capId),
-		enabled: isOpen,
+		enabled: isOpen && canManageAccess,
 	});
 	const [emailGateEdit, setEmailGateEdit] = useState<boolean | undefined>();
 	const requireEmail = emailGateEdit ?? emailGate.data === true;
 	const emailGateChanged =
-		emailGateEdit !== undefined && requireEmail !== emailGate.data;
+		publicToggle &&
+		emailGateEdit !== undefined &&
+		requireEmail !== emailGate.data;
+	const passwordChanged =
+		publicToggle &&
+		(passwordEnabled !== initialPasswordEnabled ||
+			(passwordEnabled && passwordValue.trim().length > 0));
 	const viewerGrants = useQuery({
 		queryKey: ["video-viewer-grants", capId],
 		queryFn: () => getVideoViewerGrants(capId),
-		enabled: isOpen,
+		enabled: isOpen && canManageAccess,
 	});
 	const inviteViewer = useMutation({
 		mutationFn: () => inviteVideoViewer(capId, viewerEmail),
@@ -182,7 +199,11 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 	});
 	const copyShareUrl = async () => {
 		try {
-			await navigator.clipboard.writeText(shareUrl);
+			await navigator.clipboard.writeText(
+				linkStartTime === null
+					? shareUrl
+					: shareUrlWithTimestamp(shareUrl, linkStartTime),
+			);
 			toast.success("Link copied");
 		} catch {
 			toast.error("Failed to copy link");
@@ -204,11 +225,9 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 				spaceIds,
 				public: isPublic,
 				...(emailGateChanged ? { requireEmail } : {}),
-				...(passwordEnabled && passwordValue.trim()
-					? { password: passwordValue }
-					: !passwordEnabled && initialPasswordEnabled
-						? { password: null }
-						: {}),
+				...(passwordChanged
+					? { password: passwordEnabled ? passwordValue : null }
+					: {}),
 				...(linkAccessChanged
 					? { linkAccess: linkAnyone ? "anyone" : "restricted" }
 					: {}),
@@ -232,10 +251,6 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 			const visibilityChanged = publicToggle !== initialPublicState;
 			const publicChanged =
 				visibilityChanged || linkAccessChanged || emailGateChanged;
-			const passwordChanged =
-				passwordEnabled !== initialPasswordEnabled ||
-				(passwordEnabled && passwordValue.trim().length > 0);
-
 			if (passwordChanged) {
 				onPasswordUpdated?.(passwordEnabled);
 			}
@@ -355,6 +370,7 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 			setSearchTerm("");
 			setViewerEmail("");
 			setActiveTab(tabs[0]);
+			setIncludeTimestamp(false);
 		}
 	}, [isOpen, sharedSpaces, isPublic, linkOpenToAnyone, hasPassword, tabs[0]]);
 
@@ -371,13 +387,14 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 	};
 
 	const [embedToggles, setEmbedToggles] = useState(DEFAULT_EMBED_TOGGLES);
-	const canHideEmbedBranding = Boolean(user?.isPro);
+	const canHideEmbedBranding = Boolean(ownerIsPro ?? user?.isPro);
 	const embedCode = useEmbedCode(
 		capId,
 		embedTogglesToOptions({
 			...embedToggles,
 			showBranding: canHideEmbedBranding ? embedToggles.showBranding : true,
 		}),
+		linkStartTime,
 	);
 
 	const handleCopyEmbedCode = async () => {
@@ -433,11 +450,6 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 			<DialogContent className="p-0 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border bg-gray-2 border-gray-4">
 				<DialogHeader
 					icon={<FontAwesomeIcon icon={faShareNodes} className="size-3.5" />}
-					description={
-						activeTab === "Share"
-							? "Select how you would like to share the cap"
-							: "Copy the embed code to share your cap"
-					}
 				>
 					<DialogTitle className="truncate w-full max-w-[320px]">
 						{activeTab === "Share" ? `Share ${capName}` : `Embed ${capName}`}
@@ -471,38 +483,44 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 					))}
 				</div>
 
-				<div className="p-5">
-					{activeTab === "Share" ? (
+				<div
+					className={
+						canManageAccess || activeTab === "Embed" || !isPublic
+							? "p-5"
+							: undefined
+					}
+				>
+					{activeTab === "Share" && canManageAccess ? (
 						<>
-							{/* Public sharing toggle */}
 							<div className="mb-4 rounded-lg border bg-gray-1 border-gray-4">
-								<div className="flex justify-between items-center p-3">
-									<div className="flex gap-3 items-center">
-										<div className="flex justify-center items-center w-8 h-8 rounded-full bg-gray-3">
-											<Globe2 className="w-4 h-4 text-gray-11" />
-										</div>
-										<div>
-											<p className="text-sm font-medium text-gray-12">
+								<label
+									htmlFor={publicShareId}
+									className="flex items-center justify-between gap-3 p-3 cursor-pointer"
+								>
+									<span className="flex items-center gap-3 min-w-0">
+										<span className="flex shrink-0 justify-center items-center size-8 rounded-full bg-gray-3">
+											<Globe2 className="size-4 text-gray-11" />
+										</span>
+										<span>
+											<span className="block text-sm font-medium text-gray-12">
+												Public share
+											</span>
+											<span className="block text-xs text-gray-10">
 												{!publicToggle
-													? "Private"
+													? "Private. Only people you’ve granted access can watch."
 													: linkRestricted
-														? "Restricted link access"
-														: "Anyone with the link"}
-											</p>
-											<p className="text-xs text-gray-10">
-												{!publicToggle
-													? "Only people with access can view"
-													: linkRestricted
-														? `Only users with matching ${allowedEmailDomain?.trim().includes(",") ? "emails" : "email"} can view`
-														: "Anyone on the internet with the link can view"}
-											</p>
-										</div>
-									</div>
+														? "Restricted link access. Only viewers with matching emails can watch."
+														: "Anyone on the internet with the link can view, subject to the requirements below."}
+											</span>
+										</span>
+									</span>
 									<Switch
+										id={publicShareId}
+										aria-label="Public share"
 										checked={publicToggle}
 										onCheckedChange={setPublicToggle}
 									/>
-								</div>
+								</label>
 								{publicToggle && canOverrideLink && (
 									<div className="grid grid-cols-2 gap-1 p-1 mx-3 mb-3 rounded-lg bg-gray-3">
 										{[
@@ -528,50 +546,112 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 								)}
 							</div>
 
-							{publicToggle && emailGate.data !== null && (
-								<div className="flex items-center justify-between gap-3 p-3 mb-4 rounded-lg border bg-gray-1 border-gray-4">
+							{publicToggle && (
+								<div className="mb-4 rounded-lg border bg-gray-1 border-gray-4">
+									{inheritedPasswordLabel && (
+										<div className="flex justify-between items-center p-3 border-b border-gray-4">
+											<div className="flex gap-3 items-center">
+												<div className="flex justify-center items-center w-8 h-8 rounded-full bg-gray-3">
+													<Lock className="w-4 h-4 text-gray-11" />
+												</div>
+												<div>
+													<p className="text-sm font-medium text-gray-12">
+														Password required
+													</p>
+													<p className="text-xs text-gray-10">
+														{inheritedPasswordLabel}
+													</p>
+												</div>
+											</div>
+											<Switch checked disabled />
+										</div>
+									)}
+
 									<div>
-										<p className="text-sm font-medium text-gray-12">
-											Require email
-										</p>
-										<p className="text-xs text-gray-10">
-											{passwordEnabled || inheritedPasswordLabel
-												? "External viewers can use email or a password."
-												: "Ask external viewers for an email before they can watch."}
-										</p>
+										<div className="flex justify-between items-center p-3">
+											<div className="flex gap-3 items-center">
+												<div className="flex justify-center items-center w-8 h-8 rounded-full bg-gray-3">
+													<Lock className="w-4 h-4 text-gray-11" />
+												</div>
+												<div>
+													<p className="text-sm font-medium text-gray-12">
+														Require password
+													</p>
+													<p className="text-xs text-gray-10">
+														{passwordEnabled
+															? inheritedPasswordLabel
+																? "Viewers can use this password or a space password"
+																: "Allow viewers to use a password to watch"
+															: "Restrict access with a password"}
+													</p>
+												</div>
+											</div>
+											<Switch
+												aria-label="Require password"
+												checked={passwordEnabled}
+												onCheckedChange={handlePasswordToggle}
+											/>
+										</div>
+										{passwordEnabled && (
+											<div className="px-3 pb-3">
+												<Input
+													type="password"
+													placeholder={
+														initialPasswordEnabled
+															? "Enter new password"
+															: "Set a password"
+													}
+													value={passwordValue}
+													onChange={(e) => setPasswordValue(e.target.value)}
+												/>
+												{initialPasswordEnabled && !passwordValue && (
+													<p className="mt-1.5 text-xs text-gray-9">
+														Leave blank to keep existing password
+													</p>
+												)}
+											</div>
+										)}
 									</div>
-									<Switch
-										aria-label="Require email"
-										checked={requireEmail}
-										disabled={emailGate.data === undefined}
-										onCheckedChange={setEmailGateEdit}
-									/>
+									{emailGate.data !== null && (
+										<div className="flex items-center justify-between gap-3 p-3 border-t border-gray-4">
+											<div className="flex items-center gap-3">
+												<span className="flex shrink-0 justify-center items-center size-8 rounded-full bg-gray-3">
+													<Mail className="size-4 text-gray-11" />
+												</span>
+												<div>
+													<p className="text-sm font-medium text-gray-12">
+														Require email
+													</p>
+													<p className="text-xs text-gray-10">
+														{passwordEnabled || inheritedPasswordLabel
+															? "External viewers can use email or a password."
+															: "Ask external viewers for an email before they can watch."}
+													</p>
+												</div>
+											</div>
+											<Switch
+												aria-label="Require email"
+												checked={requireEmail}
+												disabled={emailGate.data === undefined}
+												onCheckedChange={setEmailGateEdit}
+											/>
+										</div>
+									)}
 								</div>
 							)}
 
 							<div className="p-3 mb-4 rounded-lg border bg-gray-1 border-gray-4">
-								<div className="flex items-center justify-between gap-2">
-									<p className="text-sm font-medium text-gray-12">
-										People with access
-									</p>
-									<Button
-										size="xs"
-										variant="gray"
-										className="shrink-0 whitespace-nowrap"
-										onClick={copyShareUrl}
-									>
-										<FontAwesomeIcon icon={faCopy} className="size-3 mr-1" />
-										Copy link
-									</Button>
-								</div>
+								<p className="text-sm font-medium text-gray-12">
+									Invite viewers
+								</p>
 								<p className="mt-1 mb-2 text-xs text-gray-10">
-									Invite someone by email. They can view with a Cap account
-									using that address.
+									Viewers sign in with the email you invite.
 								</p>
 								<div className="flex gap-2">
 									<Input
 										className="min-w-0 flex-1"
 										type="email"
+										aria-label="Viewer email"
 										placeholder="viewer@example.com"
 										value={viewerEmail}
 										disabled={inviteViewer.isPending}
@@ -594,7 +674,7 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 								</div>
 								{publicToggle !== initialPublicState && (
 									<p className="mt-2 text-xs text-gray-10">
-										Save the link access change before inviting viewers.
+										Save sharing changes to send an invite.
 									</p>
 								)}
 								{viewerGrants.isError && (
@@ -620,81 +700,6 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 												</Button>
 											</div>
 										))}
-									</div>
-								)}
-							</div>
-
-							{inheritedPasswordLabel && (
-								<div className="flex justify-between items-center p-3 mb-4 rounded-lg border bg-gray-1 border-gray-4">
-									<div className="flex gap-3 items-center">
-										<div className="flex justify-center items-center w-8 h-8 rounded-full bg-gray-3">
-											<Lock className="w-4 h-4 text-gray-11" />
-										</div>
-										<div>
-											<p className="text-sm font-medium text-gray-12">
-												Password required
-											</p>
-											<p className="text-xs text-gray-10">
-												{inheritedPasswordLabel}
-											</p>
-										</div>
-									</div>
-									<Switch checked disabled />
-								</div>
-							)}
-
-							<div
-								className={clsx(
-									"mb-4 rounded-lg border bg-gray-1 border-gray-4",
-									passwordEnabled && "overflow-hidden",
-								)}
-							>
-								<div className="flex justify-between items-center p-3">
-									<div className="flex gap-3 items-center">
-										<div className="flex justify-center items-center w-8 h-8 rounded-full bg-gray-3">
-											<Lock className="w-4 h-4 text-gray-11" />
-										</div>
-										<div>
-											<p className="text-sm font-medium text-gray-12">
-												{passwordEnabled
-													? initialPasswordEnabled
-														? "Password protected"
-														: "Password protection"
-													: inheritedPasswordLabel
-														? "Add another password"
-														: "Add password"}
-											</p>
-											<p className="text-xs text-gray-10">
-												{passwordEnabled
-													? inheritedPasswordLabel
-														? "Viewers can use this password or a space password"
-														: "Viewers must enter a password to view"
-													: "Restrict access with a password"}
-											</p>
-										</div>
-									</div>
-									<Switch
-										checked={passwordEnabled}
-										onCheckedChange={handlePasswordToggle}
-									/>
-								</div>
-								{passwordEnabled && (
-									<div className="px-3 pb-3">
-										<Input
-											type="password"
-											placeholder={
-												initialPasswordEnabled
-													? "Enter new password"
-													: "Set a password"
-											}
-											value={passwordValue}
-											onChange={(e) => setPasswordValue(e.target.value)}
-										/>
-										{initialPasswordEnabled && !passwordValue && (
-											<p className="mt-1.5 text-xs text-gray-9">
-												Leave blank to keep existing password
-											</p>
-										)}
 									</div>
 								)}
 							</div>
@@ -750,7 +755,7 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 								</div>
 							</div>
 						</>
-					) : (
+					) : activeTab === "Embed" ? (
 						<div className="space-y-4">
 							<div className="p-3 rounded-lg border bg-gray-3 border-gray-4">
 								<code className="font-mono text-xs break-all text-gray-11">
@@ -771,42 +776,72 @@ export const SharingDialog: React.FC<SharingDialogProps> = ({
 								Copy embed code
 							</Button>
 						</div>
-					)}
+					) : !isPublic ? (
+						<p className="text-sm text-gray-11">
+							People you send this link to need access to watch.
+						</p>
+					) : null}
 				</div>
+				{startTime > 0 && (
+					<div className="flex items-center justify-between gap-3 px-5 py-3">
+						<span className="text-sm text-gray-12">
+							Start at {formatClock(startTime)}
+						</span>
+						<Switch
+							aria-label={`Start at ${formatClock(startTime)}`}
+							checked={includeTimestamp}
+							onCheckedChange={setIncludeTimestamp}
+						/>
+					</div>
+				)}
 
-				<DialogFooter className="p-5 border-t border-gray-4">
+				<DialogFooter>
 					{activeTab === "Share" ? (
-						<>
-							<VideoLeadsDownload videoId={capId} enabled={isOpen && !!user} />
-							<Button size="sm" variant="gray" onClick={onClose}>
-								Cancel
-							</Button>
-							<Button
-								spinner={updateSharing.isPending}
-								disabled={updateSharing.isPending}
-								size="sm"
-								variant="dark"
-								onClick={() => {
-									if (
-										passwordEnabled &&
-										!initialPasswordEnabled &&
-										!passwordValue.trim()
-									) {
-										toast.error("Please enter a password");
-										return;
-									}
-									updateSharing.mutate({
-										capId,
-										spaceIds: Array.from(selectedSpaces).map((v) =>
-											Space.SpaceId.make(v),
-										),
-										public: publicToggle,
-									});
-								}}
-							>
-								{updateSharing.isPending ? "Saving..." : "Save"}
-							</Button>
-						</>
+						<div className="flex w-full flex-wrap items-center justify-between gap-3">
+							<div className="flex flex-wrap items-center gap-2">
+								<Button size="sm" variant="gray" onClick={copyShareUrl}>
+									<FontAwesomeIcon icon={faCopy} className="size-3 mr-1" />
+									Copy link
+								</Button>
+								<VideoLeadsDownload
+									videoId={capId}
+									enabled={isOpen && !!user}
+								/>
+							</div>
+							{canManageAccess && (
+								<div className="ml-auto flex items-center gap-2">
+									<Button size="sm" variant="gray" onClick={onClose}>
+										Cancel
+									</Button>
+									<Button
+										spinner={updateSharing.isPending}
+										disabled={updateSharing.isPending}
+										size="sm"
+										variant="dark"
+										onClick={() => {
+											if (
+												publicToggle &&
+												passwordEnabled &&
+												!initialPasswordEnabled &&
+												!passwordValue.trim()
+											) {
+												toast.error("Please enter a password");
+												return;
+											}
+											updateSharing.mutate({
+												capId,
+												spaceIds: Array.from(selectedSpaces).map((v) =>
+													Space.SpaceId.make(v),
+												),
+												public: publicToggle,
+											});
+										}}
+									>
+										{updateSharing.isPending ? "Saving..." : "Save"}
+									</Button>
+								</div>
+							)}
+						</div>
 					) : (
 						<Button size="sm" variant="gray" onClick={onClose}>
 							Close
@@ -870,6 +905,7 @@ const SpaceRow = ({
 function useEmbedCode(
 	capId: Video.VideoId,
 	options: ReturnType<typeof embedTogglesToOptions>,
+	startTime: number | null,
 ) {
 	const publicEnv = usePublicEnv();
 	const { showTitle, showOwner, showBranding, autoplay, muted } = options;
@@ -879,11 +915,13 @@ function useEmbedCode(
 			buildEmbedCode({
 				webUrl: publicEnv.webUrl,
 				videoId: capId,
+				startTime,
 				options: { showTitle, showOwner, showBranding, autoplay, muted },
 			}),
 		[
 			publicEnv.webUrl,
 			capId,
+			startTime,
 			showTitle,
 			showOwner,
 			showBranding,

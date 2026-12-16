@@ -13,6 +13,7 @@ vi.mock("@cap/database/auth/session", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@cap/database/auth/saml-login", () => ({
 	samlWorkspaceId: mocks.workspace,
 	parseSamlProviderSettings: mocks.parse,
+	readSamlProviderSettings: () => null,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("@cap/database", () => ({

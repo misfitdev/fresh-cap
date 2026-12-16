@@ -2,7 +2,7 @@
 
 import { Video } from "@cap/web-domain";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, createElement } from "react";
+import { act, type ComponentProps, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SharingDialog } from "@/app/(org)/dashboard/caps/components/SharingDialog";
@@ -86,7 +86,14 @@ afterEach(async () => {
 	vi.unstubAllGlobals();
 });
 
-async function copiedLink(shareUrl?: string) {
+async function renderDialog(
+	props: Partial<
+		Pick<
+			ComponentProps<typeof SharingDialog>,
+			"shareUrl" | "canManageAccess" | "startTime"
+		>
+	> = {},
+) {
 	await act(async () => {
 		root.render(
 			createElement(
@@ -100,16 +107,24 @@ async function copiedLink(shareUrl?: string) {
 					sharedSpaces: [],
 					onSharingUpdated: vi.fn(),
 					isPublic: true,
-					shareUrl,
+					...props,
 				}),
 			),
 		);
 	});
+}
+
+async function clickButton(label: string) {
 	const button = Array.from(document.querySelectorAll("button")).find(
-		(element) => element.textContent?.trim() === "Copy link",
+		(element) => element.textContent?.trim() === label,
 	);
-	if (!button) throw new Error("Missing Copy link button");
+	if (!button) throw new Error(`Missing ${label} button`);
 	await act(async () => button.click());
+}
+
+async function copiedLink(shareUrl?: string) {
+	await renderDialog({ shareUrl });
+	await clickButton("Copy link");
 	expect(mocks.writeText).toHaveBeenCalledOnce();
 	return mocks.writeText.mock.calls[0]?.[0];
 }
@@ -152,6 +167,28 @@ describe("sharing dialog share link", () => {
 	it("copies the link the share page resolved for the video", async () => {
 		expect(await copiedLink("https://videos.team.test/s/video-id")).toBe(
 			"https://videos.team.test/s/video-id",
+		);
+	});
+
+	it("lets viewers copy and embed a link without access to sharing settings", async () => {
+		await renderDialog({ canManageAccess: false, startTime: 17 });
+		const dialog = document.querySelector('[role="dialog"]');
+		expect(dialog?.textContent).not.toContain("Public share");
+		expect(dialog?.textContent).not.toContain("Invite viewers");
+		expect(dialog?.textContent).not.toContain("Save");
+		const time = dialog?.querySelector<HTMLButtonElement>(
+			'[role="switch"][aria-label="Start at 0:17"]',
+		);
+		if (!time) throw new Error("Missing start-time switch");
+		await act(async () => time.click());
+		await clickButton("Copy link");
+		expect(mocks.writeText).toHaveBeenLastCalledWith(
+			"https://cap.example/s/video-id?t=17",
+		);
+		await clickButton("Embed");
+		await clickButton("Copy embed code");
+		expect(mocks.writeText.mock.calls.at(-1)?.[0]).toContain(
+			"https://cap.example/embed/video-id?t=17",
 		);
 	});
 });

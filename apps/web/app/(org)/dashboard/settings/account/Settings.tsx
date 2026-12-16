@@ -36,12 +36,15 @@ import { patchAccountSettings, signOutAllDevices } from "./server";
 export const Settings = ({
 	canUsePasskey = false,
 	emailManaged = false,
+	managedOrganization = null,
 }: {
 	canUsePasskey?: boolean;
 	emailManaged?: boolean;
+	managedOrganization?: Organisation.OrganisationId | null;
 }) => {
 	const router = useRouter();
 	const { organizationData, user } = useDashboardContext();
+	const profileManaged = managedOrganization !== null;
 	const [firstName, setFirstName] = useState(user?.name || "");
 	const [lastName, setLastName] = useState(user?.lastName || "");
 	const [defaultOrgId, setDefaultOrgId] = useState<
@@ -71,9 +74,10 @@ export const Settings = ({
 
 	// Track if form has unsaved changes
 	const hasChanges =
-		firstName !== (user?.name || "") ||
-		lastName !== (user?.lastName || "") ||
-		defaultOrgId !== user?.defaultOrgId;
+		!profileManaged &&
+		(firstName !== (user?.name || "") ||
+			lastName !== (user?.lastName || "") ||
+			defaultOrgId !== (user?.defaultOrgId ?? undefined));
 
 	const { mutate: updateName, isPending: updateNamePending } = useMutation({
 		mutationFn: async () => {
@@ -190,7 +194,7 @@ export const Settings = ({
 			<form
 				onSubmit={(e) => {
 					e.preventDefault();
-					updateName();
+					if (hasChanges) updateName();
 				}}
 			>
 				<SettingsSection title="Profile">
@@ -212,7 +216,11 @@ export const Settings = ({
 						/>
 						<SettingsRow
 							title={<label htmlFor={firstNameId}>Your name</label>}
-							description="Changing your name will update how it appears when sharing a Cap, and in your profile."
+							description={
+								profileManaged
+									? "Your identity provider manages your name."
+									: "Changing your name will update how it appears when sharing a Cap, and in your profile."
+							}
 							control={
 								<div className="flex gap-2 w-full sm:w-auto">
 									<Input
@@ -223,6 +231,7 @@ export const Settings = ({
 										defaultValue={firstName as string}
 										id={firstNameId}
 										name="firstName"
+										disabled={profileManaged}
 									/>
 									<Input
 										type="text"
@@ -233,6 +242,7 @@ export const Settings = ({
 										defaultValue={lastName as string}
 										id={lastNameId}
 										name="lastName"
+										disabled={profileManaged}
 									/>
 								</div>
 							}
@@ -270,12 +280,18 @@ export const Settings = ({
 						/>
 						<SettingsRow
 							title="Default organization"
-							description="This is your default organization."
+							description={
+								profileManaged
+									? "Your identity provider sets your default organization."
+									: "This is your default organization."
+							}
 							control={
 								<div className="w-full sm:w-[17rem]">
 									<Select
 										placeholder="Default organization"
+										disabled={profileManaged}
 										value={
+											managedOrganization ??
 											defaultOrgId ??
 											user?.defaultOrgId ??
 											organizationData?.[0]?.organization.id ??
@@ -299,18 +315,20 @@ export const Settings = ({
 								</div>
 							}
 						/>
-						<div className="flex justify-end px-4 py-3 rounded-b-xl sm:px-5 bg-gray-2">
-							<Button
-								disabled={!firstName || updateNamePending || !hasChanges}
-								className="px-4 h-9"
-								type="submit"
-								size="sm"
-								variant="dark"
-								spinner={updateNamePending}
-							>
-								{updateNamePending ? "Saving..." : "Save changes"}
-							</Button>
-						</div>
+						{!profileManaged && (
+							<div className="flex justify-end px-4 py-3 rounded-b-xl sm:px-5 bg-gray-2">
+								<Button
+									disabled={!firstName || updateNamePending || !hasChanges}
+									className="px-4 h-9"
+									type="submit"
+									size="sm"
+									variant="dark"
+									spinner={updateNamePending}
+								>
+									{updateNamePending ? "Saving..." : "Save changes"}
+								</Button>
+							</div>
+						)}
 					</SettingsCard>
 				</SettingsSection>
 			</form>

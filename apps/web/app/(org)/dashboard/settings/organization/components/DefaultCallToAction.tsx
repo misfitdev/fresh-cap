@@ -55,12 +55,13 @@ export function DefaultCallToAction() {
 		setDialogOpen(true);
 	};
 
+	const audience = workspace?.publicOnly ? "public videos" : "videos";
 	const coverage = workspace ? (
 		workspace.includeExisting ? (
-			"Shown on every video that doesn't have its own."
+			`Shown on all ${audience} that don’t have their own call to action.`
 		) : (
 			<>
-				Shown on videos made since{" "}
+				Shown on {audience} made since{" "}
 				<time dateTime={workspace.enabledAt} suppressHydrationWarning>
 					{new Date(workspace.enabledAt).toLocaleDateString(undefined, {
 						day: "numeric",
@@ -130,6 +131,7 @@ export function DefaultCallToAction() {
 						kind: "workspace",
 						organizationId,
 						includeExisting: workspace?.includeExisting ?? false,
+						publicOnly: workspace?.publicOnly ?? true,
 					}}
 					callToAction={callToAction}
 					onSaved={() => router.refresh()}

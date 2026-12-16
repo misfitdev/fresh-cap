@@ -40,6 +40,11 @@ vi.mock("@cap/database/auth/sso", () => ({
 	provisionSsoMembership: vi.fn(),
 }));
 
+vi.mock("@cap/database/auth/saml-login", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@cap/database/auth/saml-login")>()),
+	samlConfiguration: () => null,
+}));
+
 vi.mock("../../../../packages/database/auth/disposable-signup", () => ({
 	isDisposableEmailSignup: async () => false,
 }));

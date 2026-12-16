@@ -3,7 +3,9 @@ import {
 	buildSlackInstallUrl,
 	exchangeSlackOAuthCode,
 	SLACK_BOT_SCOPES,
+	SLACK_DM_SCOPES,
 	type SlackUnfurlError,
+	sendSlackNotification,
 	sendSlackUnfurl,
 } from "@/lib/slack/client";
 
@@ -34,15 +36,21 @@ const slackResponse = (scope = SLACK_BOT_SCOPES.join(",")) =>
 	);
 
 describe("Slack API client", () => {
-	it("builds an install URL with only the required bot scopes", () => {
+	it("builds an install URL with the scopes needed by the configured deployment", () => {
 		const url = new URL(
-			buildSlackInstallUrl({ config, state: "signed-state" }),
+			buildSlackInstallUrl({
+				config,
+				state: "signed-state",
+				personalNotifications: true,
+			}),
 		);
 
 		expect(url.origin).toBe("https://slack.com");
 		expect(url.pathname).toBe("/oauth/v2/authorize");
 		expect(url.searchParams.get("client_id")).toBe("client-id");
-		expect(url.searchParams.get("scope")).toBe(SLACK_BOT_SCOPES.join(","));
+		expect(url.searchParams.get("scope")).toBe(
+			[...SLACK_BOT_SCOPES, ...SLACK_DM_SCOPES].join(","),
+		);
 		expect(url.searchParams.get("redirect_uri")).toBe(config.redirectUrl);
 		expect(url.searchParams.get("state")).toBe("signed-state");
 	});
@@ -187,4 +195,51 @@ describe("Slack API client", () => {
 		} satisfies Partial<SlackUnfurlError>);
 		expect(fetchImpl).toHaveBeenCalledOnce();
 	});
+});
+
+it("opens a DM before sending a personal notification and suppresses link previews", async () => {
+	const fetchImpl = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(Response.json({ ok: true, channel: { id: "D123" } }))
+		.mockResolvedValueOnce(Response.json({ ok: true }));
+	await expect(
+		sendSlackNotification({
+			token: "test-token",
+			userId: "U123",
+			text: "Someone commented on your Cap.",
+			fetchImpl,
+		}),
+	).resolves.toBe("sent");
+	expect(
+		fetchImpl.mock.calls.map(([url, request]) => [
+			url,
+			JSON.parse(String(request?.body)),
+		]),
+	).toEqual([
+		["https://slack.com/api/conversations.open", { users: "U123" }],
+		[
+			"https://slack.com/api/chat.postMessage",
+			{
+				channel: "D123",
+				text: "Someone commented on your Cap.",
+				unfurl_links: false,
+				unfurl_media: false,
+			},
+		],
+	]);
+});
+
+it("never posts a personal notification to a channel", async () => {
+	const fetchImpl = vi
+		.fn<typeof fetch>()
+		.mockResolvedValue(Response.json({ ok: true, channel: { id: "C123" } }));
+	await expect(
+		sendSlackNotification({
+			token: "test-token",
+			userId: "U123",
+			text: "Private notification",
+			fetchImpl,
+		}),
+	).resolves.toBe("failed");
+	expect(fetchImpl).toHaveBeenCalledOnce();
 });

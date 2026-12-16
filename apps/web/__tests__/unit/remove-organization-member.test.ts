@@ -18,6 +18,10 @@ const tables = {
 		hasProSeat: "hasProSeat",
 	},
 	organizationInvites: { organizationId: "inviteOrgId", invitedEmail: "email" },
+	slackNotificationLinks: {
+		organizationId: "slackOrgId",
+		userId: "slackUserId",
+	},
 	spaceMembers: { userId: "spaceUserId", spaceId: "spaceId" },
 	spaces: { id: "spaceId", organizationId: "spaceOrgId" },
 	organizations: { id: "orgId", ownerId: "ownerId" },
@@ -123,6 +127,7 @@ describe("removeOrganizationMember", () => {
 		await removeSeat([]);
 
 		expect(lockRows).toHaveBeenCalledWith("update");
+		expect(database.delete).toHaveBeenCalledWith(tables.slackNotificationLinks);
 		expect(userIsPro({ stripeSubscriptionStatus: null, ...mocks.user })).toBe(
 			false,
 		);

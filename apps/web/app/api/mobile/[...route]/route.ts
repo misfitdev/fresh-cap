@@ -10,6 +10,10 @@ import {
 } from "@cap/database/auth/domain-utils";
 import { revokeAllCredentials } from "@cap/database/auth/revoke-credentials";
 import {
+	samlAccountLoginMethod,
+	samlConfiguration,
+} from "@cap/database/auth/saml-login";
+import {
 	decrypt,
 	encrypt,
 	hashPassword,
@@ -545,6 +549,23 @@ const ensureEmailSignInAllowed = Effect.fn("Mobile.ensureEmailSignInAllowed")(
 	},
 );
 
+const ensureSamlEmailSignInAllowed = Effect.fn(
+	"Mobile.ensureSamlEmailSignInAllowed",
+)(function* (email: string) {
+	if (buildEnv.NEXT_PUBLIC_IS_CAP === "true") return;
+	const allowed = yield* Effect.tryPromise({
+		try: async () => {
+			const saml = await samlConfiguration();
+			return (
+				!saml ||
+				(await samlAccountLoginMethod(email, saml.organizationId)) === "email"
+			);
+		},
+		catch: () => new HttpApiError.InternalServerError(),
+	});
+	if (!allowed) return yield* Effect.fail(new HttpApiError.Forbidden());
+});
+
 // Runs after the per-email rate limit because it can make a DNS lookup.
 const ensureNotDisposableSignup = Effect.fn("Mobile.ensureNotDisposableSignup")(
 	function* (email: string) {
@@ -614,6 +635,7 @@ const requestEmailSession = Effect.fn("Mobile.requestEmailSession")(function* (
 	if (yield* Effect.promise(() => isEmailCodeSendLimited(email, headers))) {
 		return yield* Effect.fail(new Mobile.MobileTooManyRequests());
 	}
+	yield* ensureSamlEmailSignInAllowed(email);
 	yield* ensureNotDisposableSignup(email);
 
 	const code = crypto.randomInt(100000, 1000000).toString();
@@ -673,6 +695,7 @@ const verifyEmailSession = Effect.fn("Mobile.verifyEmailSession")(function* (
 	if (yield* Effect.promise(() => isEmailCodeVerifyLimited(email, headers))) {
 		return yield* Effect.fail(new Mobile.MobileTooManyRequests());
 	}
+	yield* ensureSamlEmailSignInAllowed(email);
 	yield* ensureNotDisposableSignup(email);
 
 	const database = yield* Database;

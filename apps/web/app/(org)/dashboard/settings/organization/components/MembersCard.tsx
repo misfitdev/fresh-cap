@@ -387,6 +387,14 @@ export const MembersCard = ({ setIsInviteDialogOpen }: MembersCardProps) => {
 											<span className="px-3 text-[13px] font-medium text-gray-12">
 												Owner
 											</span>
+										) : member.roleBeforeSaml ? (
+											<span
+												className="px-3 text-[13px] text-gray-11"
+												title="Managed by SAML group mapping"
+											>
+												{organizationRoleLabel(assignableRole ?? "member")} ·
+												SSO
+											</span>
 										) : (
 											<Select
 												value={assignableRole ?? "member"}

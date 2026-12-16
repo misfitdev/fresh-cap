@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { FontAwesomeIcon } from "@/components/FontAwesomeIcon";
 import { getSafeNextPath } from "../safe-next";
 import { LoginForm } from "./form";
+import { SamlLoginForm } from "./saml-form";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export default async function LoginPage(props: {
 		organizationId?: string | string[];
 		connection_id?: string | string[];
 		mobileProvider?: string | string[];
+		email?: string | string[];
 		saml?: string | string[];
 		sso?: string | string[];
 		error?: string | string[];
@@ -25,13 +27,22 @@ export default async function LoginPage(props: {
 		props.searchParams,
 		getCurrentUser(),
 	]);
-	const [organizationId, connectionId, mobileProvider, sso, saml, error] = [
+	const [
+		organizationId,
+		connectionId,
+		mobileProvider,
+		sso,
+		saml,
+		error,
+		email,
+	] = [
 		searchParams.organizationId,
 		searchParams.connection_id,
 		searchParams.mobileProvider,
 		searchParams.sso,
 		searchParams.saml,
 		searchParams.error,
+		searchParams.email,
 	].map((value) => (Array.isArray(value) ? value[0] : value));
 	const isSsoEntry = Boolean(
 		organizationId ||
@@ -46,9 +57,9 @@ export default async function LoginPage(props: {
 			error === "signin_consent_denied",
 	);
 
-	if (session && !isSsoEntry && error !== "SignupBlocked") {
-		redirect(getSafeNextPath(searchParams.next, serverEnv().WEB_URL));
-	}
+	const next = getSafeNextPath(searchParams.next, serverEnv().WEB_URL);
+	if (session && !isSsoEntry && error !== "SignupBlocked") redirect(next);
+	const samlEnabled = Boolean(await samlConfiguration());
 
 	return (
 		<div className="flex relative justify-center items-center w-full h-screen bg-gray-2">
@@ -61,7 +72,16 @@ export default async function LoginPage(props: {
 					Home
 				</Link>
 			</div>
-			<LoginForm samlAuthAvailable={Boolean(await samlConfiguration())} />
+			{samlEnabled ? (
+				<SamlLoginForm
+					next={next}
+					email={email}
+					error={error}
+					complete={saml === "1"}
+				/>
+			) : (
+				<LoginForm />
+			)}
 		</div>
 	);
 }

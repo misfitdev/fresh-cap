@@ -6,6 +6,7 @@ import SignupPage from "@/app/(org)/signup/page";
 
 const mocks = vi.hoisted(() => ({
 	getCurrentUser: vi.fn(),
+	samlConfiguration: vi.fn(),
 	searchParams: new URLSearchParams(),
 	redirect: vi.fn((url: string): never => {
 		throw new Error(`redirect:${url}`);
@@ -16,7 +17,7 @@ vi.mock("@cap/database/auth/session", () => ({
 	getCurrentUser: mocks.getCurrentUser,
 }));
 vi.mock("@cap/database/auth/saml-login", () => ({
-	samlConfiguration: () => null,
+	samlConfiguration: mocks.samlConfiguration,
 }));
 vi.mock("@cap/env", () => ({
 	serverEnv: () => ({ WEB_URL: "https://cap.test" }),
@@ -76,7 +77,34 @@ const ssoEntries: [string, Query][] = [
 
 beforeEach(() => {
 	mocks.getCurrentUser.mockResolvedValue({ id: "existing-user" });
+	mocks.samlConfiguration.mockReset().mockResolvedValue(null);
 	mocks.searchParams = new URLSearchParams();
+});
+
+it("shows one email-first form and suppresses other login options on a SAML deployment", async () => {
+	mocks.getCurrentUser.mockResolvedValue(null);
+	mocks.samlConfiguration.mockResolvedValue({ organizationId: "saml-org" });
+	const markup = renderToStaticMarkup(
+		await LoginPage({
+			searchParams: Promise.resolve({
+				next: "/s/video",
+				mobileProvider: "google",
+			}),
+		}),
+	);
+	expect(markup).toContain('action="/api/auth/saml/start"');
+	expect(markup).toContain('type="email"');
+	expect(markup).toContain('name="next" value="/s/video"');
+	expect(markup).not.toContain('aria-label="Login form"');
+	expect(markup).not.toMatch(/Google|passkey|Sign up/);
+});
+
+it("routes sign-up to the email-first page when SAML is enabled", async () => {
+	mocks.getCurrentUser.mockResolvedValue(null);
+	mocks.samlConfiguration.mockResolvedValue({ organizationId: "saml-org" });
+	await expect(
+		SignupPage({ searchParams: Promise.resolve({ next: "/s/video" }) }),
+	).rejects.toThrow("redirect:/login?next=%2Fs%2Fvideo");
 });
 
 describe.each([

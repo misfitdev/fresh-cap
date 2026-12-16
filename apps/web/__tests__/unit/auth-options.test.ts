@@ -36,6 +36,8 @@ const mocks = vi.hoisted(() => ({
 		) => Adapter
 	>(() => ({})),
 	isCap: undefined as string | undefined,
+	samlConfiguration: vi.fn(),
+	samlAccountLoginMethod: vi.fn(),
 	disposableSignup: vi.fn<(email: string) => Promise<boolean>>(
 		async () => false,
 	),
@@ -79,6 +81,12 @@ vi.mock("@cap/database", () => ({
 vi.mock("@cap/database/auth/sso", () => ({
 	validateSsoSignIn: mocks.validate,
 	provisionSsoMembership: mocks.provision,
+}));
+
+vi.mock("@cap/database/auth/saml-login", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@cap/database/auth/saml-login")>()),
+	samlConfiguration: mocks.samlConfiguration,
+	samlAccountLoginMethod: mocks.samlAccountLoginMethod,
 }));
 
 vi.mock("../../../../packages/database/auth/drizzle-adapter", () => ({
@@ -144,6 +152,8 @@ function providerIds(options: NextAuthOptions) {
 describe("authOptions", () => {
 	beforeEach(() => {
 		mocks.isCap = undefined;
+		mocks.samlConfiguration.mockReset().mockResolvedValue(null);
+		mocks.samlAccountLoginMethod.mockReset();
 		env.APPLE_CLIENT_ID = "so.cap.auth";
 		env.APPLE_CLIENT_SECRET = "apple-secret";
 		env.WORKOS_CLIENT_ID = "workos-client";
@@ -183,6 +193,51 @@ describe("authOptions", () => {
 	});
 
 	afterEach(() => vi.unstubAllEnvs());
+
+	it.each([
+		"google",
+		"google-one-tap",
+		"apple",
+		"passkey",
+		"trusted-proxy",
+		"oidc",
+	])("rejects direct %s sign-in when SAML is enabled", async (provider) => {
+		mocks.samlConfiguration.mockResolvedValue({ organizationId: "saml-org" });
+		const { signIn } = callbacksFor(authOptions());
+		await expect(
+			signIn({
+				user: AUTHENTICATED_USER,
+				account: { provider, providerAccountId: "alternate-id", type: "oauth" },
+			}),
+		).resolves.toBe(false);
+		expect(mocks.samlAccountLoginMethod).not.toHaveBeenCalled();
+	});
+
+	it.each(["saml", "email", null])(
+		"checks the %s policy at both stages of email-code sign-in",
+		async (method) => {
+			mocks.samlConfiguration.mockResolvedValue({ organizationId: "saml-org" });
+			mocks.samlAccountLoginMethod.mockResolvedValue(method);
+			const { signIn } = callbacksFor(authOptions());
+			for (const email of [{ verificationRequest: true }, undefined]) {
+				await expect(
+					signIn({
+						user: AUTHENTICATED_USER,
+						account: {
+							provider: "email",
+							providerAccountId: AUTHENTICATED_USER.email,
+							type: "email",
+						},
+						email,
+					}),
+				).resolves.toBe(method === "email");
+			}
+			expect(mocks.samlAccountLoginMethod).toHaveBeenCalledWith(
+				AUTHENTICATED_USER.email,
+				"saml-org",
+			);
+		},
+	);
 
 	it.each([undefined, "", "false", "true"])(
 		"only logs undelivered codes for self-hosts (NEXT_PUBLIC_IS_CAP: %j)",

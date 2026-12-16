@@ -4,7 +4,7 @@ import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
 import { organizationMembers } from "@cap/database/schema";
 import type { Organisation } from "@cap/web-domain";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import {
 	canChangeOrganizationMemberRole,
@@ -34,6 +34,7 @@ export async function updateOrganizationMemberRole(
 			id: organizationMembers.id,
 			userId: organizationMembers.userId,
 			role: organizationMembers.role,
+			roleBeforeSaml: organizationMembers.roleBeforeSaml,
 		})
 		.from(organizationMembers)
 		.where(
@@ -45,6 +46,8 @@ export async function updateOrganizationMemberRole(
 		.limit(1);
 
 	if (!member) throw new Error("Member not found");
+	if (member.roleBeforeSaml)
+		throw new Error("SAML group mapping manages this role.");
 
 	const targetRole = getEffectiveOrganizationRole({
 		userId: member.userId,
@@ -68,7 +71,12 @@ export async function updateOrganizationMemberRole(
 	await db()
 		.update(organizationMembers)
 		.set({ role: nextRole })
-		.where(eq(organizationMembers.id, memberId));
+		.where(
+			and(
+				eq(organizationMembers.id, memberId),
+				isNull(organizationMembers.roleBeforeSaml),
+			),
+		);
 
 	revalidatePath("/dashboard/settings/organization");
 	revalidatePath("/dashboard");

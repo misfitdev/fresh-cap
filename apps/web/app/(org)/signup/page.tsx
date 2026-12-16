@@ -1,3 +1,4 @@
+import { samlConfiguration } from "@cap/database/auth/saml-login";
 import { getCurrentUser } from "@cap/database/auth/session";
 import { serverEnv } from "@cap/env";
 import { faArrowLeft } from "@fortawesome/free-solid-svg-icons/faArrowLeft";
@@ -43,6 +44,10 @@ export default async function SignupPage(props: {
 	);
 	if (session && !isSsoEntry) {
 		redirect(getSafeNextPath(searchParams.next, serverEnv().WEB_URL));
+	}
+	if (await samlConfiguration()) {
+		const next = getSafeNextPath(searchParams.next, serverEnv().WEB_URL);
+		redirect(`/login?${new URLSearchParams({ next })}`);
 	}
 	return (
 		<div className="flex relative justify-center items-center w-full h-screen bg-gray-2">

@@ -1,4 +1,6 @@
 import { isEmailManagedByOrganization } from "@cap/database/auth/email-change";
+import { managedProfileOrganization } from "@cap/database/auth/managed-profile";
+import { samlConfiguration } from "@cap/database/auth/saml-login";
 import { getCurrentUser } from "@cap/database/auth/session";
 import type { Metadata } from "next";
 import { listMyPasskeys } from "@/actions/auth/passkeys";
@@ -19,20 +21,26 @@ export default async function SettingsPage() {
 		listMyPasskeys().catch(() => null),
 		getCurrentUser(),
 	]);
-	const emailManaged = user
-		? await isEmailManagedByOrganization(user).catch(() => true)
-		: true;
+	const [managedOrganization, emailManaged, saml] = user
+		? await Promise.all([
+				managedProfileOrganization(user.id),
+				isEmailManagedByOrganization(user).catch(() => true),
+				samlConfiguration(),
+			])
+		: ([null, true, null] as const);
 	return (
 		<div className="flex flex-col gap-10 mx-auto w-full max-w-4xl">
 			<Settings
 				canUsePasskey={(passkeys ?? []).some(
 					(passkey) => passkey.confirmsIdentity,
 				)}
-				emailManaged={emailManaged}
+				emailManaged={Boolean(managedOrganization) || emailManaged}
+				managedOrganization={managedOrganization}
 			/>
 			{user && (
 				<Passkeys
 					email={user.email}
+					stepUpOnly={Boolean(saml)}
 					initialPasskeys={passkeys ?? []}
 					loadFailed={passkeys === null}
 				/>

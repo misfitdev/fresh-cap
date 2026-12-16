@@ -39,6 +39,8 @@ import {
 	consumeSamlLoginGrant,
 	SAML_GRANT_COOKIE,
 	SAML_PROVIDER_ID,
+	samlAccountLoginMethod,
+	samlConfiguration,
 } from "./saml-login.ts";
 import {
 	provisionSsoMembership,
@@ -491,6 +493,22 @@ export const authOptions = (
 		},
 		callbacks: {
 			async signIn({ user, email, credentials, account, profile }) {
+				const saml =
+					buildEnv.NEXT_PUBLIC_IS_CAP !== "true" &&
+					account?.provider !== SAML_PROVIDER_ID
+						? await samlConfiguration()
+						: null;
+				if (saml) {
+					const address = normalizeSignInEmail(user?.email);
+					if (
+						account?.provider !== "email" ||
+						!address ||
+						(await samlAccountLoginMethod(address, saml.organizationId)) !==
+							"email"
+					) {
+						return false;
+					}
+				}
 				if (account?.provider === OIDC_PROVIDER_ID) {
 					const claims = profile as OidcClaims | undefined;
 					if (!claims?.email || claims.email_verified !== true) {

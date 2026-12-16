@@ -218,6 +218,11 @@ export function ContentManagement({
 	return (
 		<div className="flex flex-col gap-10">
 			<SettingsSection title="Content management">
+				<p className="mb-3 text-sm text-gray-10">
+					Transfer a shared folder and its Caps to a workspace member. They
+					become the owner, and the Caps move from the source into their
+					personal library.
+				</p>
 				<Card>
 					<div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_40px_minmax(0,1fr)]">
 						<div className="min-w-0">

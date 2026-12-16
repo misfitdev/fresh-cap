@@ -20,7 +20,6 @@ import {
 } from "@cap/ui";
 import { classNames } from "@cap/utils";
 import { faBuilding } from "@fortawesome/free-solid-svg-icons/faBuilding";
-import { faCircleInfo } from "@fortawesome/free-solid-svg-icons/faCircleInfo";
 import { faLink } from "@fortawesome/free-solid-svg-icons/faLink";
 import clsx from "clsx";
 import { motion } from "framer-motion";
@@ -208,9 +207,9 @@ const AdminNavItems = ({ toggleMobileNav }: Props) => {
 		return pathname === basePath;
 	};
 
-	const isDomainSetupVerified =
-		activeOrg?.organization.customDomain &&
-		activeOrg?.organization.domainVerified;
+	const verifiedDomain = activeOrg?.organization.domainVerified
+		? activeOrg.organization.customDomain
+		: null;
 
 	return (
 		<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -286,31 +285,19 @@ const AdminNavItems = ({ toggleMobileNav }: Props) => {
 														<ChevronsUpDown className="size-3.5 shrink-0 text-gray-9" />
 													)}
 												</div>
-												{!sidebarCollapsed && (
+												{!sidebarCollapsed && verifiedDomain && (
 													<Link
-														href={
-															isDomainSetupVerified
-																? `https://${activeOrg.organization.customDomain}`
-																: "/dashboard/settings/organization"
-														}
-														rel={
-															isDomainSetupVerified
-																? "noopener noreferrer"
-																: undefined
-														}
-														target={isDomainSetupVerified ? "_blank" : "_self"}
+														href={`https://${verifiedDomain}`}
+														rel="noopener noreferrer"
+														target="_blank"
 														className="flex overflow-hidden gap-1 items-center self-start w-full truncate group/domain"
 													>
 														<FontAwesomeIcon
-															icon={
-																isDomainSetupVerified ? faLink : faCircleInfo
-															}
+															icon={faLink}
 															className="size-2.5 shrink-0 text-gray-9"
 														/>
 														<p className="flex-1 w-full text-xs leading-tight truncate transition-colors text-gray-10 group-hover/domain:text-gray-12">
-															{isDomainSetupVerified
-																? activeOrg?.organization.customDomain
-																: "No custom domain set"}
+															{verifiedDomain}
 														</p>
 													</Link>
 												)}

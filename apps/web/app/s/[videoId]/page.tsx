@@ -1134,6 +1134,7 @@ async function AuthorizedContent({
 				videoSettings: video.videoSettings,
 				organizationSettings: video.orgSettings,
 				videoCreatedAt: video.createdAt,
+				isPublic: video.public,
 			})
 		: null;
 	const viewerIsOwner = user?.id === video.owner.id;

@@ -131,6 +131,7 @@ describe("updateOrganizationCallToAction", () => {
 			color: "#12a150",
 			showWhilePlaying: false,
 			includeExisting: true,
+			publicOnly: true,
 		});
 		expect(result).toEqual({
 			success: true,
@@ -153,6 +154,7 @@ describe("updateOrganizationCallToAction", () => {
 			color: "#12A150",
 			showWhilePlaying: false,
 			includeExisting: true,
+			publicOnly: true,
 		});
 		expect(Number.isNaN(Date.parse(String(query.params[1])))).toBe(false);
 	});

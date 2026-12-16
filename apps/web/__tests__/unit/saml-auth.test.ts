@@ -12,10 +12,11 @@ const origin = "https://fresh-cap.example";
 const issuer = "https://identity.example/saml";
 const acs = `${origin}/api/auth/saml/acs`;
 const metadata = `${origin}/api/auth/saml/metadata`;
-const { challenges, grant, config } = vi.hoisted(() => ({
+const { challenges, grant, config, accountLoginMethod } = vi.hoisted(() => ({
 	challenges: new Map<string, Date>(),
 	grant: vi.fn(),
 	config: { idpCert: "" },
+	accountLoginMethod: vi.fn(),
 }));
 
 vi.mock("@cap/database", () => ({
@@ -42,6 +43,7 @@ vi.mock("@cap/database/auth/saml-login", () => ({
 	SAML_GRANT_COOKIE: "__Host-fresh-cap-saml-grant",
 	SAML_LOGIN_TTL_SECONDS: 300,
 	issueSamlLoginGrant: grant,
+	samlAccountLoginMethod: accountLoginMethod,
 	samlConfiguration: () => ({
 		origin: "https://fresh-cap.example",
 		entryPoint: "https://identity.example/login",
@@ -83,6 +85,45 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(certFolder, { recursive: true, force: true }));
 
+it("starts an eligible email-first SAML sign-in with a login hint", async () => {
+	accountLoginMethod.mockResolvedValueOnce("saml");
+	const result = await handleSamlAuth(
+		new NextRequest(`${origin}/api/auth/saml/start`, {
+			method: "POST",
+			body: new URLSearchParams({
+				email: "Employee@Example.com",
+				next: "/s/video",
+			}),
+		}),
+		"start",
+	);
+	expect(result.status).toBe(303);
+	const redirect = new URL(result.headers.get("location") ?? "");
+	expect(redirect.origin).toBe("https://identity.example");
+	expect(redirect.searchParams.get("login_hint")).toBe("employee@example.com");
+	expect(result.cookies.get("__Host-fresh-cap-saml-state")?.value).toMatch(
+		/\.\/s\/video$/,
+	);
+});
+
+it("keeps an invited email-code viewer on Fresh Cap if they post to the SAML start route", async () => {
+	accountLoginMethod.mockResolvedValueOnce("email");
+	const result = await handleSamlAuth(
+		new NextRequest(`${origin}/api/auth/saml/start`, {
+			method: "POST",
+			body: new URLSearchParams({
+				email: "viewer@example.net",
+				next: "/s/video",
+			}),
+		}),
+		"start",
+	);
+	expect(result.headers.get("location")).toBe(
+		`${origin}/login?next=%2Fs%2Fvideo&error=SsoSignInFailed`,
+	);
+	expect(result.cookies.get("__Host-fresh-cap-saml-state")).toBeUndefined();
+});
+
 async function startSignIn() {
 	const response = await handleSamlAuth(
 		new NextRequest(`${origin}/api/auth/saml/start?next=%2Fdashboard%2Fcaps`),
@@ -118,7 +159,7 @@ function signedResponse(requestId: string, audience = metadata) {
 <saml:Subject><saml:NameID>employee-id</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData Recipient="${acs}" InResponseTo="${requestId}" NotOnOrAfter="${expires}"/></saml:SubjectConfirmation></saml:Subject>
 <saml:Conditions NotBefore="${issued}" NotOnOrAfter="${expires}"><saml:AudienceRestriction><saml:Audience>${audience}</saml:Audience></saml:AudienceRestriction></saml:Conditions>
 <saml:AuthnStatement AuthnInstant="${issued}"><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>
-<saml:AttributeStatement><saml:Attribute Name="email"><saml:AttributeValue>employee@example.com</saml:AttributeValue></saml:Attribute></saml:AttributeStatement>
+<saml:AttributeStatement><saml:Attribute Name="email"><saml:AttributeValue>employee@example.com</saml:AttributeValue></saml:Attribute><saml:Attribute Name="groups"><saml:AttributeValue>Employees</saml:AttributeValue><saml:AttributeValue>Fresh Cap Admins</saml:AttributeValue></saml:Attribute></saml:AttributeStatement>
 </saml:Assertion></samlp:Response>`;
 	const signer = new SignedXml({
 		privateKey: key,
@@ -169,7 +210,10 @@ it("exchanges a valid assertion for a login grant once", async () => {
 		`${origin}/login?next=%2Fdashboard%2Fcaps&saml=1`,
 	);
 	expect(grant).toHaveBeenCalledExactlyOnceWith(
-		"employee@example.com",
+		expect.objectContaining({
+			email: "employee@example.com",
+			groups: ["Employees", "Fresh Cap Admins"],
+		}),
 		expect.objectContaining({ organizationId: "organization-id" }),
 	);
 });

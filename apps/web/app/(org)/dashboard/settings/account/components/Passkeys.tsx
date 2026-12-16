@@ -42,10 +42,12 @@ const formatDate = (iso: string) =>
 
 export const Passkeys = ({
 	email,
+	stepUpOnly = false,
 	initialPasskeys,
 	loadFailed = false,
 }: {
 	email: string;
+	stepUpOnly?: boolean;
 	initialPasskeys: PasskeyListItem[];
 	loadFailed?: boolean;
 }) => {
@@ -184,11 +186,17 @@ export const Passkeys = ({
 		<SettingsSection title="Passkeys">
 			<SettingsCard>
 				<SettingsRow
-					title="Sign in with a passkey"
+					title={
+						stepUpOnly
+							? "Confirm sensitive changes with a passkey"
+							: "Sign in with a passkey"
+					}
 					description={
 						supported === false
 							? "This browser doesn't support passkeys. Open Fresh Cap in a recent version of Safari, Chrome, Edge or Firefox to add one."
-							: "Use Face ID, Touch ID, Windows Hello or your password manager to sign in, instead of waiting for an email code."
+							: stepUpOnly
+								? "Continue using the sign-in method for your email. A Fresh Cap passkey can confirm sensitive account changes after you sign in."
+								: "Use Face ID, Touch ID, Windows Hello or your password manager to sign in, instead of waiting for an email code."
 					}
 					control={
 						<Button
@@ -322,7 +330,11 @@ export const Passkeys = ({
 				<DialogContent>
 					<DialogHeader
 						icon={<Trash2 className="size-4" />}
-						description="It will stop working for Fresh Cap sign-in. You can still sign in with your email, and you can also delete it from your device or password manager."
+						description={
+							stepUpOnly
+								? "This passkey will no longer confirm changes in Fresh Cap. You can also delete it from your device or password manager."
+								: "It will stop working for Fresh Cap sign-in. You can still sign in with your email, and you can also delete it from your device or password manager."
+						}
 					>
 						<DialogTitle>Remove "{removeTarget?.name}"?</DialogTitle>
 					</DialogHeader>

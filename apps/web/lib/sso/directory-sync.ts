@@ -5,6 +5,8 @@ import {
 	isEmailAllowedForSignup,
 	normalizeSignInEmail,
 } from "@cap/database/auth/domain-utils";
+import { NATIVE_DIRECTORY_ID } from "@cap/database/auth/managed-profile";
+import { revokeAllCredentials } from "@cap/database/auth/revoke-credentials";
 import {
 	getSsoEmailDomain,
 	getWorkOS,
@@ -13,12 +15,14 @@ import {
 import { nanoId } from "@cap/database/helpers";
 import { enqueueLoopsSync } from "@cap/database/loops/queue";
 import {
+	accounts,
 	agentApiKeys,
 	authApiKeys,
 	authChallenges,
 	directoryUsers,
 	mcpOAuthTokens,
 	organizationDirectorySync,
+	organizationInvites,
 	organizationMembers,
 	organizationSso,
 	organizations,
@@ -229,7 +233,13 @@ async function provisionDirectoryMember(
 	}
 	if (user) {
 		const update: Partial<typeof users.$inferInsert> = {};
-		if (!user.name) update.name = displayName(remote.firstName, remote.email);
+		if (remote.directoryId === NATIVE_DIRECTORY_ID) {
+			update.defaultOrgId = organizationId;
+			if (remote.firstName !== null) update.name = remote.firstName;
+			if (remote.lastName !== null) update.lastName = remote.lastName;
+		}
+		if (!update.name && !user.name)
+			update.name = displayName(remote.firstName, remote.email);
 		if (!user.activeOrganizationId)
 			update.activeOrganizationId = organizationId;
 		if (!user.defaultOrgId) update.defaultOrgId = organizationId;
@@ -742,8 +752,6 @@ export async function runDueDirectorySyncs(deadline: number) {
 	return { processed, failed };
 }
 
-const NATIVE_DIRECTORY_ID = "fresh-cap-scim";
-
 export class NativeDirectoryError extends Error {
 	constructor(
 		readonly status: 400 | 404 | 409,
@@ -754,6 +762,7 @@ export class NativeDirectoryError extends Error {
 }
 
 type NativeDirectoryUpdate = {
+	email?: string;
 	firstName?: string;
 	lastName?: string;
 	active?: boolean;
@@ -844,15 +853,12 @@ export async function getNativeDirectoryUser(
 	return user;
 }
 
-export async function createNativeDirectoryUser(
-	{ organizationId, domains }: NativeDirectoryConfiguration,
-	input: NativeDirectoryUpdate & { email: string },
-) {
-	const email = normalizeSignInEmail(input.email);
+function nativeDirectoryEmail(raw: string, domains: string) {
+	const email = normalizeSignInEmail(raw);
 	if (
 		!email ||
 		email.length > 255 ||
-		input.email.includes(",") ||
+		raw.includes(",") ||
 		isBlockedAccountEmail(email) ||
 		!isEmailAllowedForSignup(email, domains) ||
 		!isEmailAllowedForSignup(email, serverEnv().CAP_ALLOWED_SIGNUP_DOMAINS)
@@ -862,6 +868,14 @@ export async function createNativeDirectoryUser(
 			"Email address is outside the configured directory domains.",
 		);
 	}
+	return email;
+}
+
+export async function createNativeDirectoryUser(
+	{ organizationId, domains }: NativeDirectoryConfiguration,
+	input: NativeDirectoryUpdate & { email: string },
+) {
+	const email = nativeDirectoryEmail(input.email, domains);
 	if (input.active === false)
 		throw new NativeDirectoryError(
 			400,
@@ -974,6 +988,83 @@ export async function updateNativeDirectoryUser(
 			organizationId,
 			id,
 		);
+		const email =
+			input.email === undefined
+				? undefined
+				: nativeDirectoryEmail(input.email, domains);
+		if (email && email !== link.email) {
+			if (
+				!link.active ||
+				input.active === false ||
+				link.userId === organization.ownerId
+			) {
+				throw new NativeDirectoryError(
+					409,
+					"Renaming requires an active directory user who is not the workspace owner.",
+				);
+			}
+			const [account] = await tx
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, link.userId))
+				.limit(1)
+				.for("update");
+			if (account?.email.toLowerCase() !== link.email) {
+				throw new NativeDirectoryError(
+					409,
+					"Directory user does not match the stored account email.",
+				);
+			}
+			const [existing] = await tx
+				.select({ id: users.id })
+				.from(users)
+				.where(eq(users.email, email))
+				.limit(1)
+				.for("update");
+			const [directoryConflict] = await tx
+				.select({ id: directoryUsers.id })
+				.from(directoryUsers)
+				.where(
+					and(
+						or(
+							and(
+								nativeDirectoryScope(organizationId),
+								eq(directoryUsers.email, email),
+							),
+							and(
+								eq(directoryUsers.userId, link.userId),
+								eq(directoryUsers.active, true),
+								ne(directoryUsers.id, id),
+							),
+						),
+					),
+				)
+				.limit(1);
+			if (existing || directoryConflict) {
+				throw new NativeDirectoryError(409, "The new email is already in use.");
+			}
+			await revokeAllCredentials(tx, link.userId);
+			await tx.delete(accounts).where(eq(accounts.userId, link.userId));
+			await tx
+				.delete(organizationInvites)
+				.where(
+					and(
+						eq(organizationInvites.invitedEmail, link.email),
+						eq(organizationInvites.status, "pending"),
+					),
+				);
+			await tx
+				.update(users)
+				.set({ email, emailVerified: new Date() })
+				.where(eq(users.id, link.userId));
+			await tx
+				.update(directoryUsers)
+				.set({ email })
+				.where(
+					and(nativeDirectoryScope(organizationId), eq(directoryUsers.id, id)),
+				);
+		}
+
 		if (input.active === false && link.active) {
 			await deactivateNativeDirectoryLink(
 				tx,
@@ -1006,10 +1097,16 @@ export async function updateNativeDirectoryUser(
 				link,
 			);
 		}
-		if (input.firstName !== undefined || input.lastName !== undefined) {
+		const defaultOrgId =
+			(input.active ?? link.active) ? organizationId : undefined;
+		if (
+			input.firstName !== undefined ||
+			input.lastName !== undefined ||
+			defaultOrgId
+		) {
 			await tx
 				.update(users)
-				.set({ name: input.firstName, lastName: input.lastName })
+				.set({ name: input.firstName, lastName: input.lastName, defaultOrgId })
 				.where(eq(users.id, link.userId));
 		}
 	});
