@@ -432,6 +432,9 @@ export const organizationMembers = mysqlTable(
 		role: varchar("role", { length: 255 })
 			.notNull()
 			.$type<OrganisationMemberRole>(),
+		roleBeforeSaml: varchar("roleBeforeSaml", { length: 255 }).$type<
+			Exclude<OrganisationMemberRole, "owner">
+		>(),
 		hasProSeat: boolean("hasProSeat").default(false).notNull(),
 		createdAt: timestamp("createdAt").notNull().defaultNow(),
 		updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
@@ -479,6 +482,33 @@ export type OrganizationJoinRequestStatus =
 	| "approved"
 	| "declined"
 	| "revoked";
+
+export const slackNotificationLinks = mysqlTable(
+	"slack_notification_links",
+	{
+		id: nanoId("id").notNull().primaryKey(),
+		userId: nanoId("userId").notNull().$type<User.UserId>(),
+		organizationId: nanoId("organizationId")
+			.notNull()
+			.$type<Organisation.OrganisationId>(),
+		installationId: nanoId("installationId").notNull(),
+		slackUserId: varchar("slackUserId", { length: 64 }),
+		linkCodeHash: varchar("linkCodeHash", { length: 64 }),
+		linkCodeExpiresAt: timestamp("linkCodeExpiresAt"),
+		linkedAt: timestamp("linkedAt"),
+	},
+	(table) => ({
+		userOrganization: uniqueIndex("slack_link_user_org_idx").on(
+			table.userId,
+			table.organizationId,
+		),
+		slackIdentity: uniqueIndex("slack_link_installation_user_idx").on(
+			table.installationId,
+			table.slackUserId,
+		),
+		linkCode: uniqueIndex("slack_link_code_idx").on(table.linkCodeHash),
+	}),
+);
 
 export const organizationJoinRequests = mysqlTable(
 	"organization_join_requests",
@@ -911,6 +941,7 @@ export const notifications = mysqlTable(
 		videoId: varchar("videoId", { length: 50 }),
 		dedupKey: varchar("dedupKey", { length: 128 }),
 		readAt: timestamp("readAt"),
+		slackClaimedAt: timestamp("slackClaimedAt"),
 		createdAt: timestamp("createdAt").notNull().defaultNow(),
 	},
 	(table) => ({
