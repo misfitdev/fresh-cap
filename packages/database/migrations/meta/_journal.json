@@ -547,6 +547,20 @@
 			"when": 1797308736189,
 			"tag": "0077_swift_lenny_balinger",
 			"breakpoints": true
+		},
+		{
+			"idx": 78,
+			"version": "5",
+			"when": 1797443499021,
+			"tag": "0078_tricky_grey_gargoyle",
+			"breakpoints": true
+		},
+		{
+			"idx": 79,
+			"version": "5",
+			"when": 1797443777366,
+			"tag": "0079_tired_green_goblin",
+			"breakpoints": true
 		}
 	]
 }
