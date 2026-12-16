@@ -399,7 +399,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" = Cap
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")" = Cap
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = dev.misfitdev.fresh-cap
-          lipo -verify_arch arm64 "$app/Contents/MacOS/Cap"
+          lipo "$app/Contents/MacOS/Cap" -verify_arch arm64
           signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
           grep -Eq '^Authority=Developer ID Application:' <<< "$signature"
           grep -Eq 'flags=.*runtime' <<< "$signature"
