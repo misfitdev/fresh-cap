@@ -251,7 +251,18 @@ export async function sendSlackNotification(input: {
 		);
 		if (response.status === 429) return "rate_limited" as const;
 		const body = await parseSlackResponse(response);
-		if (!response.ok || body.ok !== true) return null;
+		if (!response.ok || body.ok !== true) {
+			const error =
+				typeof body.error === "string" && /^[a-z0-9_]{1,80}$/.test(body.error)
+					? body.error
+					: undefined;
+			console.warn("[slack] Personal notification rejected", {
+				method,
+				status: response.status,
+				error,
+			});
+			return null;
+		}
 		return body;
 	};
 

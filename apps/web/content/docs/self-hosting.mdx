@@ -255,6 +255,10 @@ and replace the host in the OAuth redirect and Slack request URLs with your Fres
 Cap host. Reinstall an existing app after adding the `commands`, `chat:write`, and
 `im:write` scopes and the `/fresh-cap` command.
 
+In the Slack app settings, open **App Home → Show Tabs** and enable
+**Messages Tab**. This lets the bot post even if users have already linked
+their accounts and approved the required scopes.
+
 In **Notifications → Slack**, each person chooses their Slack workspace and
 runs the one-time command in Slack to link their account. The same per-user
 event preferences apply to Slack DMs. Delivery is for Caps in the linked
