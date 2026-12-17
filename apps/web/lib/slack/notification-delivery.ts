@@ -12,10 +12,6 @@ import {
 import { buildEnv, serverEnv } from "@cap/env";
 import { and, eq, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { sendSlackNotification, slackSupportsNotifications } from "./client";
-import {
-	getSlackNotificationDestination,
-	type SlackNotificationLinkOwner,
-} from "./notification-links";
 
 const events = {
 	comment: {
@@ -45,6 +41,8 @@ async function notificationTarget(notificationId: string, linkId?: string) {
 	const [target] = await db()
 		.select({
 			type: notifications.type,
+			data: notifications.data,
+			recipientId: notifications.recipientId,
 			linkId: slackNotificationLinks.id,
 			slackUserId: slackNotificationLinks.slackUserId,
 			encryptedCredentials: integrationInstallations.encryptedCredentials,
@@ -99,11 +97,23 @@ async function notificationTarget(notificationId: string, linkId?: string) {
 	const event = events[target.type];
 	if (!event || target.preferences?.notifications?.[event.preference])
 		return null;
-	return { ...target, slackUserId: target.slackUserId, text: event.text };
+	const isTest =
+		(target.type === "comment" || target.type === "reaction") &&
+		target.data?.authorId === target.recipientId;
+	return {
+		...target,
+		slackUserId: target.slackUserId,
+		text: isTest ? `Test · ${event.text}` : event.text,
+	};
 }
 
-export async function slackNotificationLinkId(notificationId: string) {
-	return (await notificationTarget(notificationId))?.linkId ?? null;
+export async function slackNotificationLinkId(
+	notificationId: string,
+	expectedLinkId?: string,
+) {
+	return (
+		(await notificationTarget(notificationId, expectedLinkId))?.linkId ?? null
+	);
 }
 
 async function slackNotificationToken(encryptedCredentials: string) {
@@ -114,22 +124,6 @@ async function slackNotificationToken(encryptedCredentials: string) {
 		typeof credentials.accessToken === "string"
 		? credentials.accessToken
 		: null;
-}
-
-export async function deliverSlackTestNotification(
-	owner: SlackNotificationLinkOwner,
-) {
-	const destination = await getSlackNotificationDestination(owner);
-	if (!destination) return { status: "unlinked" } as const;
-
-	const token = await slackNotificationToken(destination.encryptedCredentials);
-	if (!token) return { status: "failed", error: undefined } as const;
-
-	return sendSlackNotification({
-		token,
-		userId: destination.slackUserId,
-		text: "This is a test notification from Fresh Cap.",
-	});
 }
 
 export async function deliverSlackNotification(

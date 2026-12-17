@@ -1,6 +1,9 @@
 import { getCurrentUser } from "@cap/database/auth/session";
 import type { Metadata } from "next";
-import { slackNotificationSettings } from "@/lib/slack/notification-links";
+import {
+	activeSlackNotificationTestExpiry,
+	slackNotificationSettings,
+} from "@/lib/slack/notification-links";
 import { NotificationsSettings } from "./NotificationsSettings";
 import { SlackNotifications } from "./SlackNotifications";
 
@@ -23,6 +26,10 @@ export default async function NotificationsSettingsPage() {
 				<SlackNotifications
 					key={user?.activeOrganizationId}
 					installations={slack.installations}
+					testExpiresAt={activeSlackNotificationTestExpiry(
+						user?.preferences?.slackNotificationTest,
+						slack.linkedAccount,
+					)}
 				/>
 			)}
 		</div>

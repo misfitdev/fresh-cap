@@ -6,16 +6,34 @@ import {
 	organizationMembers,
 	organizations,
 	slackNotificationLinks,
+	type users,
 } from "@cap/database/schema";
 import { buildEnv } from "@cap/env";
 import type { Organisation, User } from "@cap/web-domain";
-import { and, eq, gt, isNotNull, isNull, or } from "drizzle-orm";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { slackSupportsNotifications } from "./client";
 
 export type SlackNotificationLinkOwner = {
 	userId: User.UserId;
 	organizationId: Organisation.OrganisationId;
 };
+
+type LinkedSlackAccount = { id: string; linkedAt: Date };
+type SlackNotificationTest = NonNullable<
+	(typeof users.$inferSelect)["preferences"]
+>["slackNotificationTest"];
+
+export function activeSlackNotificationTestExpiry(
+	test: SlackNotificationTest,
+	account: LinkedSlackAccount | null,
+) {
+	return account &&
+		test?.linkId === account.id &&
+		test.linkedAt === account.linkedAt.getTime() &&
+		test.expiresAt > Date.now()
+		? test.expiresAt
+		: null;
+}
 
 const codeHash = (code: string) =>
 	createHash("sha256").update(code).digest("hex");
@@ -43,6 +61,7 @@ export async function slackNotificationSettings(
 			id: integrationInstallations.id,
 			name: integrationInstallations.displayName,
 			metadata: integrationInstallations.metadata,
+			linkId: slackNotificationLinks.id,
 			linkedAt: slackNotificationLinks.linkedAt,
 		})
 		.from(integrationInstallations)
@@ -68,67 +87,20 @@ export async function slackNotificationSettings(
 			and(eq(integrationInstallations.provider, "slack"), memberScope(owner)),
 		);
 
+	const available = installations.filter(({ metadata }) =>
+		slackSupportsNotifications(metadata),
+	);
+	const connected = available.find(({ linkedAt }) => linkedAt !== null);
 	return {
-		installations: installations
-			.filter((row) => slackSupportsNotifications(row.metadata))
-			.map(({ id, name, linkedAt }) => ({
-				id,
-				name,
-				connected: linkedAt !== null,
-			})),
-	};
-}
-
-export async function getSlackNotificationDestination(
-	owner: SlackNotificationLinkOwner,
-) {
-	if (buildEnv.NEXT_PUBLIC_IS_CAP === "true") return null;
-	const [destination] = await db()
-		.select({
-			slackUserId: slackNotificationLinks.slackUserId,
-			encryptedCredentials: integrationInstallations.encryptedCredentials,
-			metadata: integrationInstallations.metadata,
-		})
-		.from(slackNotificationLinks)
-		.innerJoin(
-			integrationInstallations,
-			and(
-				eq(integrationInstallations.id, slackNotificationLinks.installationId),
-				eq(
-					integrationInstallations.organizationId,
-					slackNotificationLinks.organizationId,
-				),
-				eq(integrationInstallations.provider, "slack"),
-			),
-		)
-		.innerJoin(
-			organizations,
-			eq(organizations.id, slackNotificationLinks.organizationId),
-		)
-		.leftJoin(
-			organizationMembers,
-			and(
-				eq(organizationMembers.organizationId, organizations.id),
-				eq(organizationMembers.userId, owner.userId),
-			),
-		)
-		.where(
-			and(
-				linkScope(owner),
-				memberScope(owner),
-				isNotNull(slackNotificationLinks.linkedAt),
-			),
-		)
-		.limit(1);
-
-	if (
-		!destination?.slackUserId ||
-		!slackSupportsNotifications(destination.metadata)
-	)
-		return null;
-	return {
-		slackUserId: destination.slackUserId,
-		encryptedCredentials: destination.encryptedCredentials,
+		installations: available.map(({ id, name, linkedAt }) => ({
+			id,
+			name,
+			connected: linkedAt !== null,
+		})),
+		linkedAccount:
+			connected?.linkId && connected.linkedAt
+				? { id: connected.linkId, linkedAt: connected.linkedAt }
+				: null,
 	};
 }
 

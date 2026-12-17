@@ -14,6 +14,10 @@ import { getSessionHash } from "@/lib/anonymous-names";
 import { queueNotificationPush } from "@/lib/mobile-push";
 import { slackNotificationWorkflow } from "@/workflows/slack-notification";
 import { slackNotificationLinkId } from "./slack/notification-delivery";
+import {
+	activeSlackNotificationTestExpiry,
+	slackNotificationSettings,
+} from "./slack/notification-links";
 
 export type NotificationType = Notification["type"];
 
@@ -60,9 +64,15 @@ const isDuplicateEntryError = (error: unknown) => {
 	return message.includes("dedup_key_idx");
 };
 
-async function queueSlackNotification(notificationId: string) {
+async function queueSlackNotification(
+	notificationId: string,
+	expectedLinkId?: string,
+) {
 	try {
-		const linkId = await slackNotificationLinkId(notificationId);
+		const linkId = await slackNotificationLinkId(
+			notificationId,
+			expectedLinkId,
+		);
 		if (linkId)
 			await start(slackNotificationWorkflow, [notificationId, linkId]);
 	} catch {
@@ -77,7 +87,13 @@ export async function createNotification(
 ) {
 	try {
 		const [videoExists] = await db()
-			.select({ id: videos.id, ownerId: videos.ownerId })
+			.select({
+				id: videos.id,
+				ownerId: videos.ownerId,
+				orgId: videos.orgId,
+				public: videos.public,
+				archivedAt: videos.archivedAt,
+			})
 			.from(videos)
 			.where(eq(videos.id, Video.VideoId.make(notification.videoId)))
 			.limit(1);
@@ -189,10 +205,6 @@ export async function createNotification(
 			return { success: true, notificationId };
 		}
 
-		if (videoResult.ownerId === notification.authorId) {
-			return;
-		}
-
 		const preferences = videoResult.preferences as UserPreferences;
 		if (preferences?.notifications) {
 			const notificationPrefs = preferences.notifications;
@@ -205,6 +217,35 @@ export async function createNotification(
 			if (shouldSkipNotification) {
 				return;
 			}
+		}
+
+		const isOwnerActivity = videoResult.ownerId === notification.authorId;
+		let testLinkId: string | undefined;
+		if (isOwnerActivity) {
+			if (
+				(type !== "comment" && type !== "reaction") ||
+				videoExists.public ||
+				videoExists.archivedAt ||
+				!videoResult.activeOrganizationId ||
+				videoExists.orgId !== videoResult.activeOrganizationId ||
+				!preferences?.slackNotificationTest
+			)
+				return;
+
+			const settings = await slackNotificationSettings({
+				userId: videoResult.ownerId,
+				organizationId: videoResult.activeOrganizationId,
+			});
+			const account = settings?.linkedAccount;
+			if (
+				!account ||
+				!activeSlackNotificationTestExpiry(
+					preferences.slackNotificationTest,
+					account,
+				)
+			)
+				return;
+			testLinkId = account.id;
 		}
 
 		let hasExistingNotification = false;
@@ -261,17 +302,20 @@ export async function createNotification(
 			videoId: notification.videoId,
 		});
 
-		queueNotificationPush({
-			type,
-			recipientId: videoResult.ownerId,
-			videoId: notification.videoId,
-			authorId: notification.authorId,
-			content: "comment" in notification ? notification.comment.content : null,
-		});
+		if (!isOwnerActivity) {
+			queueNotificationPush({
+				type,
+				recipientId: videoResult.ownerId,
+				videoId: notification.videoId,
+				authorId: notification.authorId,
+				content:
+					"comment" in notification ? notification.comment.content : null,
+			});
+		}
 
-		await queueSlackNotification(notificationId);
+		await queueSlackNotification(notificationId, testLinkId);
 
-		if (type === "comment") {
+		if (!isOwnerActivity && type === "comment") {
 			await sendNewCommentEmail({
 				videoId: notification.videoId,
 				recipientId: videoResult.ownerId,

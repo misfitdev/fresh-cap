@@ -3,12 +3,12 @@
 import { Button, Select } from "@cap/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
 	connectSlackNotifications,
 	disconnectSlackNotifications,
-	sendSlackTestNotification,
+	setSlackNotificationTest,
 } from "@/actions/notifications/slack";
 import {
 	SettingsCard,
@@ -18,8 +18,10 @@ import {
 
 export function SlackNotifications({
 	installations,
+	testExpiresAt,
 }: {
 	installations: { id: string; name: string; connected: boolean }[];
+	testExpiresAt: number | null;
 }) {
 	const router = useRouter();
 	const [selected, setSelected] = useState(installations[0]?.id ?? "");
@@ -37,14 +39,22 @@ export function SlackNotifications({
 		onError: () => toast.error("Could not disconnect Slack"),
 	});
 
-	const sendTest = useMutation({
-		mutationFn: () => sendSlackTestNotification(),
+	const setTest = useMutation({
+		mutationFn: setSlackNotificationTest,
 		onSuccess: (result) => {
-			if (result.success) toast.success("Test DM sent");
+			if (result.success) router.refresh();
 			else toast.error(result.message);
 		},
-		onError: () => toast.error("Could not send test DM"),
+		onError: () => toast.error("Could not update notification test mode"),
 	});
+	useEffect(() => {
+		if (testExpiresAt === null) return;
+		const timer = setTimeout(
+			() => router.refresh(),
+			Math.max(0, testExpiresAt - Date.now()) + 1000,
+		);
+		return () => clearTimeout(timer);
+	}, [router, testExpiresAt]);
 
 	const command = create.data ? `/fresh-cap connect ${create.data}` : null;
 	const copy = async () => {
@@ -71,25 +81,14 @@ export function SlackNotifications({
 					}
 					control={
 						connected ? (
-							<>
-								<Button
-									variant="gray"
-									size="sm"
-									disabled={sendTest.isPending || disconnect.isPending}
-									spinner={sendTest.isPending}
-									onClick={() => sendTest.mutate()}
-								>
-									Send test DM
-								</Button>
-								<Button
-									variant="gray"
-									size="sm"
-									disabled={disconnect.isPending || sendTest.isPending}
-									onClick={() => disconnect.mutate()}
-								>
-									Disconnect
-								</Button>
-							</>
+							<Button
+								variant="gray"
+								size="sm"
+								disabled={disconnect.isPending || setTest.isPending}
+								onClick={() => disconnect.mutate()}
+							>
+								Disconnect
+							</Button>
 						) : (
 							installations.length > 0 && (
 								<>
@@ -117,6 +116,27 @@ export function SlackNotifications({
 						)
 					}
 				/>
+				{connected && (
+					<SettingsRow
+						title="Test my notifications"
+						description={
+							testExpiresAt === null
+								? "Allow your own comments and reactions to trigger Slack notifications for 10 minutes."
+								: "Test mode is on. Leave a new comment or add an emoji reaction on a private Cap you own in this organization, then check Slack."
+						}
+						control={
+							<Button
+								variant="gray"
+								size="sm"
+								disabled={setTest.isPending || disconnect.isPending}
+								spinner={setTest.isPending}
+								onClick={() => setTest.mutate(testExpiresAt === null)}
+							>
+								{testExpiresAt === null ? "Start test" : "End test"}
+							</Button>
+						}
+					/>
+				)}
 				{!connected && command && (
 					<div className="grid gap-3 p-4 text-sm">
 						<p className="text-gray-11">

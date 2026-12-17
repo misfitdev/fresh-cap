@@ -1,13 +1,16 @@
 "use server";
 
+import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
+import { users } from "@cap/database/schema";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { consumeRollingBudget } from "@/lib/rate-limit";
-import { deliverSlackTestNotification } from "@/lib/slack/notification-delivery";
 import {
 	createSlackNotificationLink,
+	slackNotificationSettings,
 	unlinkSlackNotifications,
 } from "@/lib/slack/notification-links";
+import { userPreferencesObject } from "@/lib/user-preferences-sql";
 
 async function currentLinkOwner() {
 	const user = await getCurrentUser();
@@ -25,37 +28,33 @@ export async function disconnectSlackNotifications() {
 	revalidatePath("/dashboard/settings/notifications");
 }
 
-export async function sendSlackTestNotification() {
+export async function setSlackNotificationTest(enabled: boolean) {
 	const owner = await currentLinkOwner();
-	const budget = await consumeRollingBudget("slack-notification-test", {
-		key: owner.userId,
-		rule: { limit: 3, windowMs: 60_000 },
-	});
-	if (!budget.allowed) {
-		return { success: false, message: "Wait a minute and try again." } as const;
-	}
-	const result = await deliverSlackTestNotification(owner);
+	const account = (await slackNotificationSettings(owner))?.linkedAccount;
+	if (!account)
+		return {
+			success: false,
+			message: "Connect your Slack account first.",
+		} as const;
 
-	switch (result.status) {
-		case "sent":
-			return { success: true } as const;
-		case "rate_limited":
-			return {
-				success: false,
-				message: "Wait a minute and try again.",
-			} as const;
-		case "unlinked":
-			return {
-				success: false,
-				message: "Connect your Slack account first.",
-			} as const;
-		case "failed":
-			return {
-				success: false,
-				message:
-					result.error === "messages_tab_disabled"
-						? "Enable Messages Tab under App Home in the Slack app settings."
-						: "Slack could not deliver the test DM.",
-			} as const;
-	}
+	const slackNotificationTest = enabled
+		? {
+				linkId: account.id,
+				linkedAt: account.linkedAt.getTime(),
+				expiresAt: Date.now() + 10 * 60_000,
+			}
+		: null;
+	await db()
+		.update(users)
+		.set({
+			preferences: sql`JSON_MERGE_PATCH(${userPreferencesObject()}, CAST(${JSON.stringify({ slackNotificationTest })} AS JSON))`,
+		})
+		.where(
+			and(
+				eq(users.id, owner.userId),
+				eq(users.activeOrganizationId, owner.organizationId),
+			),
+		);
+	revalidatePath("/dashboard/settings/notifications");
+	return { success: true } as const;
 }
