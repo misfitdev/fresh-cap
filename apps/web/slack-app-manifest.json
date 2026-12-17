@@ -9,6 +9,9 @@
 		"background_color": "#1e60e6"
 	},
 	"features": {
+		"app_home": {
+			"messages_tab_enabled": true
+		},
 		"bot_user": {
 			"display_name": "cap",
 			"always_online": false

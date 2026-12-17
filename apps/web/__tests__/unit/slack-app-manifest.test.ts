@@ -8,6 +8,7 @@ type SlackAppManifest = {
 		background_color: string;
 	};
 	features: {
+		app_home: { messages_tab_enabled: boolean };
 		unfurl_domains: string[];
 	};
 	oauth_config: {
@@ -35,6 +36,7 @@ describe("Slack app manifest", () => {
 			background_color: "#1e60e6",
 		});
 		expect(manifest.features.unfurl_domains).toEqual(["cap.so", "cap.link"]);
+		expect(manifest.features.app_home.messages_tab_enabled).toBe(true);
 		expect(manifest.oauth_config.scopes.bot).toEqual([
 			"links:read",
 			"links:write",
