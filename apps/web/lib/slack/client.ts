@@ -227,12 +227,17 @@ export const sendSlackUnfurl = async ({
 	}
 };
 
+type SlackNotificationResult =
+	| { status: "sent" }
+	| { status: "rate_limited" }
+	| { status: "failed"; error?: string };
+
 export async function sendSlackNotification(input: {
 	token: string;
 	userId: string;
 	text: string;
 	fetchImpl?: typeof fetch;
-}) {
+}): Promise<SlackNotificationResult> {
 	const call = async (
 		method: "conversations.open" | "chat.postMessage",
 		fields: Record<string, unknown>,
@@ -249,7 +254,7 @@ export async function sendSlackNotification(input: {
 				signal: AbortSignal.timeout(10_000),
 			},
 		);
-		if (response.status === 429) return "rate_limited" as const;
+		if (response.status === 429) return { status: "rate_limited" } as const;
 		const body = await parseSlackResponse(response);
 		if (!response.ok || body.ok !== true) {
 			const error =
@@ -261,24 +266,22 @@ export async function sendSlackNotification(input: {
 				status: response.status,
 				error,
 			});
-			return null;
+			return { status: "failed", error } as const;
 		}
-		return body;
+		return { status: "accepted", body } as const;
 	};
 
 	const channel = await call("conversations.open", { users: input.userId });
-	if (channel === "rate_limited") return "rate_limited";
-	const id = (channel?.channel as { id?: unknown } | undefined)?.id;
-	if (typeof id !== "string" || !id.startsWith("D")) return "failed";
+	if (channel.status !== "accepted") return channel;
+	const id = (channel.body.channel as { id?: unknown } | undefined)?.id;
+	if (typeof id !== "string" || !id.startsWith("D")) {
+		return { status: "failed" };
+	}
 	const result = await call("chat.postMessage", {
 		channel: id,
 		text: input.text,
 		unfurl_links: false,
 		unfurl_media: false,
 	});
-	return result === "rate_limited"
-		? "rate_limited"
-		: result
-			? "sent"
-			: "failed";
+	return result.status === "accepted" ? { status: "sent" } : result;
 }

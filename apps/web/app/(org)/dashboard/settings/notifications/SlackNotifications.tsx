@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import {
 	connectSlackNotifications,
 	disconnectSlackNotifications,
+	sendSlackTestNotification,
 } from "@/actions/notifications/slack";
 import {
 	SettingsCard,
@@ -36,6 +37,15 @@ export function SlackNotifications({
 		onError: () => toast.error("Could not disconnect Slack"),
 	});
 
+	const sendTest = useMutation({
+		mutationFn: () => sendSlackTestNotification(),
+		onSuccess: (result) => {
+			if (result.success) toast.success("Test DM sent");
+			else toast.error(result.message);
+		},
+		onError: () => toast.error("Could not send test DM"),
+	});
+
 	const command = create.data ? `/fresh-cap connect ${create.data}` : null;
 	const copy = async () => {
 		if (!command) return;
@@ -61,14 +71,25 @@ export function SlackNotifications({
 					}
 					control={
 						connected ? (
-							<Button
-								variant="gray"
-								size="sm"
-								disabled={disconnect.isPending}
-								onClick={() => disconnect.mutate()}
-							>
-								Disconnect
-							</Button>
+							<>
+								<Button
+									variant="gray"
+									size="sm"
+									disabled={sendTest.isPending || disconnect.isPending}
+									spinner={sendTest.isPending}
+									onClick={() => sendTest.mutate()}
+								>
+									Send test DM
+								</Button>
+								<Button
+									variant="gray"
+									size="sm"
+									disabled={disconnect.isPending || sendTest.isPending}
+									onClick={() => disconnect.mutate()}
+								>
+									Disconnect
+								</Button>
+							</>
 						) : (
 							installations.length > 0 && (
 								<>
