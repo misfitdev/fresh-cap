@@ -118,6 +118,11 @@ export const users = mysqlTable(
 					pauseReactions: boolean;
 					pauseAnonViews?: boolean;
 				};
+				slackNotificationTest?: {
+					linkId: string;
+					linkedAt: number;
+					expiresAt: number;
+				};
 				trackedEvents?: {
 					user_signed_up?: boolean;
 				};
