@@ -209,7 +209,7 @@ it("opens a DM before sending a personal notification and suppresses link previe
 			text: "Someone commented on your Cap.",
 			fetchImpl,
 		}),
-	).resolves.toBe("sent");
+	).resolves.toEqual({ status: "sent" });
 	expect(
 		fetchImpl.mock.calls.map(([url, request]) => [
 			url,
@@ -240,6 +240,24 @@ it("never posts a personal notification to a channel", async () => {
 			text: "Private notification",
 			fetchImpl,
 		}),
-	).resolves.toBe("failed");
+	).resolves.toEqual({ status: "failed" });
 	expect(fetchImpl).toHaveBeenCalledOnce();
+});
+
+it("reports the disabled Messages tab when Slack rejects a DM", async () => {
+	const fetchImpl = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(Response.json({ ok: true, channel: { id: "D123" } }))
+		.mockResolvedValueOnce(
+			Response.json({ ok: false, error: "messages_tab_disabled" }),
+		);
+	await expect(
+		sendSlackNotification({
+			token: "test-token",
+			userId: "U123",
+			text: "Test notification",
+			fetchImpl,
+		}),
+	).resolves.toEqual({ status: "failed", error: "messages_tab_disabled" });
+	expect(fetchImpl).toHaveBeenCalledTimes(2);
 });

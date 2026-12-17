@@ -9,22 +9,22 @@ import {
 } from "@cap/database/schema";
 import { buildEnv } from "@cap/env";
 import type { Organisation, User } from "@cap/web-domain";
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, or } from "drizzle-orm";
 import { slackSupportsNotifications } from "./client";
 
-type LinkOwner = {
+export type SlackNotificationLinkOwner = {
 	userId: User.UserId;
 	organizationId: Organisation.OrganisationId;
 };
 
 const codeHash = (code: string) =>
 	createHash("sha256").update(code).digest("hex");
-const linkScope = ({ userId, organizationId }: LinkOwner) =>
+const linkScope = ({ userId, organizationId }: SlackNotificationLinkOwner) =>
 	and(
 		eq(slackNotificationLinks.userId, userId),
 		eq(slackNotificationLinks.organizationId, organizationId),
 	);
-const memberScope = ({ userId, organizationId }: LinkOwner) =>
+const memberScope = ({ userId, organizationId }: SlackNotificationLinkOwner) =>
 	and(
 		eq(organizations.id, organizationId),
 		isNull(organizations.tombstoneAt),
@@ -34,7 +34,9 @@ const memberScope = ({ userId, organizationId }: LinkOwner) =>
 		),
 	);
 
-export async function slackNotificationSettings(owner: LinkOwner) {
+export async function slackNotificationSettings(
+	owner: SlackNotificationLinkOwner,
+) {
 	if (buildEnv.NEXT_PUBLIC_IS_CAP === "true") return null;
 	const installations = await db()
 		.select({
@@ -77,8 +79,61 @@ export async function slackNotificationSettings(owner: LinkOwner) {
 	};
 }
 
+export async function getSlackNotificationDestination(
+	owner: SlackNotificationLinkOwner,
+) {
+	if (buildEnv.NEXT_PUBLIC_IS_CAP === "true") return null;
+	const [destination] = await db()
+		.select({
+			slackUserId: slackNotificationLinks.slackUserId,
+			encryptedCredentials: integrationInstallations.encryptedCredentials,
+			metadata: integrationInstallations.metadata,
+		})
+		.from(slackNotificationLinks)
+		.innerJoin(
+			integrationInstallations,
+			and(
+				eq(integrationInstallations.id, slackNotificationLinks.installationId),
+				eq(
+					integrationInstallations.organizationId,
+					slackNotificationLinks.organizationId,
+				),
+				eq(integrationInstallations.provider, "slack"),
+			),
+		)
+		.innerJoin(
+			organizations,
+			eq(organizations.id, slackNotificationLinks.organizationId),
+		)
+		.leftJoin(
+			organizationMembers,
+			and(
+				eq(organizationMembers.organizationId, organizations.id),
+				eq(organizationMembers.userId, owner.userId),
+			),
+		)
+		.where(
+			and(
+				linkScope(owner),
+				memberScope(owner),
+				isNotNull(slackNotificationLinks.linkedAt),
+			),
+		)
+		.limit(1);
+
+	if (
+		!destination?.slackUserId ||
+		!slackSupportsNotifications(destination.metadata)
+	)
+		return null;
+	return {
+		slackUserId: destination.slackUserId,
+		encryptedCredentials: destination.encryptedCredentials,
+	};
+}
+
 export async function createSlackNotificationLink(
-	owner: LinkOwner,
+	owner: SlackNotificationLinkOwner,
 	installationId: string,
 ) {
 	const settings = await slackNotificationSettings(owner);
@@ -118,7 +173,9 @@ export async function createSlackNotificationLink(
 	return code;
 }
 
-export async function unlinkSlackNotifications(owner: LinkOwner) {
+export async function unlinkSlackNotifications(
+	owner: SlackNotificationLinkOwner,
+) {
 	await db().delete(slackNotificationLinks).where(linkScope(owner));
 }
 
