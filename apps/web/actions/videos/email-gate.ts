@@ -2,12 +2,12 @@
 
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
+import { videoGates, videoViewerEmails } from "@cap/database/fresh-schema";
 import {
 	organizations,
 	spaces,
 	spaceVideos,
 	videos,
-	videoViewerEmails,
 } from "@cap/database/schema";
 import {
 	collectPasswordHashes,
@@ -27,8 +27,9 @@ export async function getVideoEmailGate(videoId: Video.VideoId) {
 	const user = await getCurrentUser();
 	if (!user) return null;
 	const [row] = await db()
-		.select({ enabled: videos.emailGateVersion })
+		.select({ enabled: videoGates.emailGateVersion })
 		.from(videos)
+		.leftJoin(videoGates, eq(videoGates.videoId, videos.id))
 		.where(and(eq(videos.id, videoId), eq(videos.ownerId, user.id)));
 	return row ? row.enabled !== null : null;
 }
@@ -53,11 +54,12 @@ export async function unlockVideoWithEmail(
 			name: videos.name,
 			public: videos.public,
 			password: videos.password,
-			emailGateVersion: videos.emailGateVersion,
-			linkGateVersion: videos.linkGateVersion,
+			emailGateVersion: videoGates.emailGateVersion,
+			linkGateVersion: videoGates.linkGateVersion,
 		})
 		.from(videos)
 		.innerJoin(organizations, eq(videos.orgId, organizations.id))
+		.leftJoin(videoGates, eq(videoGates.videoId, videos.id))
 		.where(
 			and(
 				eq(videos.id, videoId),
@@ -94,14 +96,15 @@ export async function unlockVideoWithEmail(
 		const [current] = await tx
 			.select({ id: videos.id })
 			.from(videos)
+			.innerJoin(videoGates, eq(videoGates.videoId, videos.id))
 			.where(
 				and(
 					eq(videos.id, videoId),
 					eq(videos.public, true),
-					eq(videos.emailGateVersion, version),
+					eq(videoGates.emailGateVersion, version),
 					row.linkGateVersion
-						? eq(videos.linkGateVersion, row.linkGateVersion)
-						: isNull(videos.linkGateVersion),
+						? eq(videoGates.linkGateVersion, row.linkGateVersion)
+						: isNull(videoGates.linkGateVersion),
 					isNull(videos.archivedAt),
 				),
 			)

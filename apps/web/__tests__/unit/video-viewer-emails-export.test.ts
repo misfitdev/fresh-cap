@@ -1,9 +1,5 @@
-import {
-	spaceMembers,
-	spaces,
-	spaceVideos,
-	videoViewerEmails,
-} from "@cap/database/schema";
+import { videoViewerEmails } from "@cap/database/fresh-schema";
+import { spaceMembers, spaces, spaceVideos } from "@cap/database/schema";
 import { Organisation, User, Video } from "@cap/web-domain";
 import type { HttpApi } from "@effect/platform";
 import { and, eq, or } from "drizzle-orm";
@@ -33,7 +29,9 @@ vi.mock("@cap/database", async () => {
 				from: (table: unknown) => {
 					if (table === videos)
 						return {
-							innerJoin: () => ({ where: () => ({ limit: mocks.video }) }),
+							innerJoin: () => ({
+								leftJoin: () => ({ where: () => ({ limit: mocks.video }) }),
+							}),
 						};
 					if (table === spaceVideos)
 						return {

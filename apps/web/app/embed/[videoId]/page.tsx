@@ -1,5 +1,6 @@
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
+import { videoGates } from "@cap/database/fresh-schema";
 import {
 	comments,
 	organizations,
@@ -157,7 +158,7 @@ export default async function EmbedVideoPage(
 					storageIntegrationId: videos.storageIntegrationId,
 					metadata: videos.metadata,
 					public: videos.public,
-					emailGateVersion: videos.emailGateVersion,
+					emailGateVersion: videoGates.emailGateVersion,
 					videoStartTime: videos.videoStartTime,
 					audioStartTime: videos.audioStartTime,
 					awsRegion: videos.awsRegion,
@@ -193,6 +194,7 @@ export default async function EmbedVideoPage(
 				.leftJoin(sharedVideos, eq(videos.id, sharedVideos.videoId))
 				.leftJoin(videoUploads, eq(videos.id, videoUploads.videoId))
 				.leftJoin(organizations, eq(videos.orgId, organizations.id))
+				.leftJoin(videoGates, eq(videoGates.videoId, videos.id))
 				.where(and(eq(videos.id, videoId), isNull(organizations.tombstoneAt))),
 		).pipe(Policy.withPublicPolicy(videosPolicy.canView(videoId)));
 
@@ -236,10 +238,7 @@ async function EmbedContent({
 	options,
 	minimal,
 }: {
-	video: Omit<
-		typeof videos.$inferSelect,
-		"password" | "archivedAt" | "linkGateVersion"
-	> & {
+	video: Omit<typeof videos.$inferSelect, "password" | "archivedAt"> & {
 		sharedOrganization: { organizationId: Organisation.OrganisationId } | null;
 		hasActiveUpload: boolean | undefined;
 		orgSettings?: (typeof organizations.$inferSelect)["settings"] | null;

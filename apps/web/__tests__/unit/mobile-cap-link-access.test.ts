@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 	},
 	revalidatePath: vi.fn(),
 	update: vi.fn(),
+	gateWrite: vi.fn(),
 	where: vi.fn(),
 	dispose: async () => {},
 }));
@@ -108,6 +109,12 @@ vi.mock("@/lib/server", async () => {
 				},
 			}),
 		}),
+		insert: () => ({
+			values: (value: unknown) => ({
+				onDuplicateKeyUpdate: async () => mocks.gateWrite(value),
+			}),
+		}),
+		transaction: async (run: (tx: unknown) => Promise<unknown>) => run(client),
 	};
 	const database = Layer.succeed(
 		Database,
@@ -179,6 +186,7 @@ describe("mobile Cap link access", () => {
 		mocks.ownerId = "owner";
 		mocks.isPublic = true;
 		mocks.update.mockClear();
+		mocks.gateWrite.mockClear();
 		mocks.where.mockClear();
 		mocks.linkState = {
 			videoSettings: null,
@@ -208,6 +216,9 @@ describe("mobile Cap link access", () => {
 		expect(response.status).toBe(200);
 		expect(mocks.update.mock.calls[0]?.[0]).toMatchObject({ public: true });
 		expect(settingsParams()).toEqual(['{"linkAccess":"anyone"}']);
+		expect(mocks.gateWrite).toHaveBeenCalledWith(
+			expect.objectContaining({ linkGateVersion: expect.any(String) }),
+		);
 	});
 
 	it.each([null, {}, { allowPublicLinkOverride: false }])(
@@ -218,6 +229,7 @@ describe("mobile Cap link access", () => {
 				403,
 			);
 			expect(mocks.update).not.toHaveBeenCalled();
+			expect(mocks.gateWrite).not.toHaveBeenCalled();
 		},
 	);
 

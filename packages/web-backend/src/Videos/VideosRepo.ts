@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import * as FreshDb from "@cap/database/fresh-schema";
 import { nanoId } from "@cap/database/helpers";
 import * as Db from "@cap/database/schema";
 import { type User, Video } from "@cap/web-domain";
@@ -25,10 +26,18 @@ export class VideosRepo extends Effect.Service<VideosRepo>()("VideosRepo", {
 		 *
 		 * The password is returned separately as the `Video` class is client-safe
 		 */
-		const decodeRow = (v: typeof Db.videos.$inferSelect) =>
+		const decodeRow = ({
+			video: v,
+			gate,
+		}: {
+			video: typeof Db.videos.$inferSelect;
+			gate: typeof FreshDb.videoGates.$inferSelect | null;
+		}) =>
 			[
 				Video.Video.decodeSync({
 					...v,
+					emailGateVersion: gate?.emailGateVersion ?? null,
+					linkGateVersion: gate?.linkGateVersion ?? null,
 					hasPassword: Boolean(v.password),
 					bucketId: v.bucket,
 					storageIntegrationId: v.storageIntegrationId,
@@ -41,7 +50,14 @@ export class VideosRepo extends Effect.Service<VideosRepo>()("VideosRepo", {
 		const getById = (id: Video.VideoId) =>
 			Effect.gen(function* () {
 				const [video] = yield* db.use((db) =>
-					db.select().from(Db.videos).where(Dz.eq(Db.videos.id, id)),
+					db
+						.select({ video: Db.videos, gate: FreshDb.videoGates })
+						.from(Db.videos)
+						.leftJoin(
+							FreshDb.videoGates,
+							Dz.eq(FreshDb.videoGates.videoId, Db.videos.id),
+						)
+						.where(Dz.eq(Db.videos.id, id)),
 				);
 
 				return Option.fromNullable(video).pipe(Option.map(decodeRow));
@@ -53,8 +69,12 @@ export class VideosRepo extends Effect.Service<VideosRepo>()("VideosRepo", {
 				: db
 						.use((db) =>
 							db
-								.select()
+								.select({ video: Db.videos, gate: FreshDb.videoGates })
 								.from(Db.videos)
+								.leftJoin(
+									FreshDb.videoGates,
+									Dz.eq(FreshDb.videoGates.videoId, Db.videos.id),
+								)
 								.where(Dz.inArray(Db.videos.id, [...new Set(ids)])),
 						)
 						.pipe(Effect.map((rows) => rows.map(decodeRow)));

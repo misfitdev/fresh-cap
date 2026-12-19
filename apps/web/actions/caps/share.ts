@@ -3,6 +3,11 @@
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
 import { hashPassword } from "@cap/database/crypto";
+import { videoGates } from "@cap/database/fresh-schema";
+import {
+	type VideoGateChange,
+	writeVideoGates,
+} from "@cap/database/fresh-video-gates";
 import { nanoId } from "@cap/database/helpers";
 import {
 	organizationMembers,
@@ -13,7 +18,7 @@ import {
 	videos,
 } from "@cap/database/schema";
 import type { Organisation, Space, Video } from "@cap/web-domain";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getSpaceAccess } from "@/actions/organization/space-authorization";
 import {
@@ -194,50 +199,43 @@ export async function shareCap({
 				? {}
 				: { settings: linkAccessSettingsPatch(nextLinkAccess) };
 
-		const linkGatePatch =
-			(typeof isPublic === "boolean" && isPublic !== cap.public) ||
-			nextLinkAccess !== undefined ||
-			password !== undefined ||
-			(typeof requireEmail === "boolean" &&
-				requireEmail !== Boolean(cap.emailGateVersion))
-				? { linkGateVersion: nanoId() }
-				: {};
-		const emailGatePatch =
-			requireEmail === false
-				? { emailGateVersion: null }
-				: requireEmail === true
-					? {
-							emailGateVersion: sql`COALESCE(${videos.emailGateVersion}, ${nanoId()})`,
-						}
-					: isPublic === false && cap.public && cap.emailGateVersion
-						? { emailGateVersion: nanoId() }
-						: {};
+		const [gate] = await db()
+			.select({ emailGateVersion: videoGates.emailGateVersion })
+			.from(videoGates)
+			.where(eq(videoGates.videoId, capId));
+		const emailGated = Boolean(gate?.emailGateVersion);
+		const gateChange: VideoGateChange = {
+			rotateLink:
+				(typeof isPublic === "boolean" && isPublic !== cap.public) ||
+				nextLinkAccess !== undefined ||
+				password !== undefined ||
+				(typeof requireEmail === "boolean" && requireEmail !== emailGated),
+			email:
+				requireEmail === false
+					? "disable"
+					: requireEmail === true
+						? "ensure"
+						: isPublic === false && cap.public && emailGated
+							? "rotate"
+							: undefined,
+		};
+		const videoPatch = {
+			...(typeof isPublic === "boolean" ? { public: isPublic } : {}),
+			...linkAccessPatch,
+			...passwordPatch,
+		};
 
-		if (typeof isPublic === "boolean") {
-			await db()
-				.update(videos)
-				.set({
-					public: isPublic,
-					...linkAccessPatch,
-					...emailGatePatch,
-					...passwordPatch,
-					...linkGatePatch,
-				})
-				.where(eq(videos.id, capId));
-		} else if (
+		if (
+			typeof isPublic === "boolean" ||
 			nextLinkAccess !== undefined ||
 			typeof requireEmail === "boolean" ||
 			password !== undefined
 		) {
-			await db()
-				.update(videos)
-				.set({
-					...linkAccessPatch,
-					...emailGatePatch,
-					...passwordPatch,
-					...linkGatePatch,
-				})
-				.where(eq(videos.id, capId));
+			await db().transaction(async (tx) => {
+				if (Object.keys(videoPatch).length > 0)
+					await tx.update(videos).set(videoPatch).where(eq(videos.id, capId));
+				await writeVideoGates(tx, capId, gateChange);
+			});
 		}
 
 		revalidatePath("/dashboard/caps");

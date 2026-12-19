@@ -1,6 +1,6 @@
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
-import { videoViewerEmails } from "@cap/database/schema";
+import { videoViewerEmails } from "@cap/database/fresh-schema";
 import { Video } from "@cap/web-domain";
 import {
 	HttpApi,

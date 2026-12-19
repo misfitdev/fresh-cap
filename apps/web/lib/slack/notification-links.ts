@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "@cap/database";
+import { slackNotificationLinks } from "@cap/database/fresh-schema";
 import { nanoId } from "@cap/database/helpers";
 import {
 	integrationInstallations,
 	organizationMembers,
 	organizations,
-	slackNotificationLinks,
 	type users,
 } from "@cap/database/schema";
 import { buildEnv } from "@cap/env";

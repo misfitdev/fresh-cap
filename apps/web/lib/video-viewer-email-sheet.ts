@@ -1,7 +1,7 @@
 import "server-only";
 
 import { db } from "@cap/database";
-import { videoViewerEmails } from "@cap/database/schema";
+import { videoViewerEmails } from "@cap/database/fresh-schema";
 import { serverEnv } from "@cap/env";
 import { Organisation } from "@cap/web-domain";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";

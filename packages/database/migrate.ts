@@ -2,6 +2,7 @@ import path from "node:path";
 import { db } from "@cap/database";
 import { DrizzleQueryError } from "drizzle-orm";
 import { migrate } from "drizzle-orm/mysql2/migrator";
+import { migrateFreshDb } from "./fresh-migrate.ts";
 
 import { runOrgIdBackfill } from "./migrations/orgid_backfill.ts";
 import { runSpaceMemberRoleBackfill } from "./migrations/space_member_role_backfill.ts";
@@ -43,4 +44,5 @@ export async function migrateDb() {
 	}
 
 	await runSpaceMemberRoleBackfill();
+	await migrateFreshDb();
 }

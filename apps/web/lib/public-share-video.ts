@@ -1,4 +1,5 @@
 import { db } from "@cap/database";
+import { videoGates } from "@cap/database/fresh-schema";
 import {
 	organizations,
 	spaces,
@@ -78,7 +79,9 @@ export async function getPublicShareVideo(
 			ownerName: users.name,
 			public: videos.public,
 			requiresEmail:
-				sql<boolean>`${videos.emailGateVersion} IS NOT NULL`.mapWith(Boolean),
+				sql<boolean>`${videoGates.emailGateVersion} IS NOT NULL`.mapWith(
+					Boolean,
+				),
 			hasPassword: sql<boolean>`${videos.password} IS NOT NULL`.mapWith(
 				Boolean,
 			),
@@ -112,6 +115,7 @@ export async function getPublicShareVideo(
 		)
 		.leftJoin(users, eq(videos.ownerId, users.id))
 		.leftJoin(videoUploads, eq(videos.id, videoUploads.videoId))
+		.leftJoin(videoGates, eq(videoGates.videoId, videos.id))
 		.where(eq(videos.id, videoId))
 		.limit(1);
 

@@ -1,14 +1,18 @@
 import { videos } from "@cap/database/schema";
 import { Video } from "@cap/web-domain";
 import { getTableColumns } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ query: vi.fn(), user: vi.fn() }));
 
 vi.mock("@cap/database", async () => {
 	const { drizzle } = await import("drizzle-orm/mysql-proxy");
 	const client = drizzle(mocks.query);
-	return { db: () => client };
+	const db = Object.assign(client, {
+		transaction: async <T>(run: (tx: typeof client) => Promise<T>) =>
+			run(client),
+	});
+	return { db: () => db };
 });
 vi.mock("@cap/database/auth/session", () => ({
 	getCurrentUser: mocks.user,
@@ -50,10 +54,18 @@ beforeEach(() => {
 	});
 });
 
-const writes = () =>
+const allWrites = () =>
 	mocks.query.mock.calls.filter(([query]) =>
 		/^(insert|update|delete) /.test(query),
 	);
+const gateWrites = () =>
+	allWrites().filter(([query]) => query.includes("`fresh_video_gates`"));
+const writes = () =>
+	allWrites().filter(([query]) => !query.includes("`fresh_video_gates`"));
+
+afterEach(() => {
+	if (writes().length > 0) expect(gateWrites()).toHaveLength(1);
+});
 
 describe("opening a single link to anyone", () => {
 	it("stores the override alongside the visibility change", async () => {

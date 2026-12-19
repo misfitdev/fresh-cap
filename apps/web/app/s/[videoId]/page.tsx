@@ -1,4 +1,5 @@
 import { db } from "@cap/database";
+import { videoGates } from "@cap/database/fresh-schema";
 import { nanoIdLength } from "@cap/database/helpers";
 import {
 	comments,
@@ -505,14 +506,15 @@ export default async function ShareVideoPage(props: PageProps<"/s/[videoId]">) {
 					owner: users,
 					ownerId: videos.ownerId,
 					password: videos.password,
-					emailGateVersion: videos.emailGateVersion,
-					linkGateVersion: videos.linkGateVersion,
+					emailGateVersion: videoGates.emailGateVersion,
+					linkGateVersion: videoGates.linkGateVersion,
 					organizationTombstoneAt: organizations.tombstoneAt,
 				})
 				.from(videos)
 				.innerJoin(users, eq(videos.ownerId, users.id))
 				.leftJoin(videoUploads, eq(videos.id, videoUploads.videoId))
 				.leftJoin(organizations, eq(videos.orgId, organizations.id))
+				.leftJoin(videoGates, eq(videoGates.videoId, videos.id))
 				.where(eq(videos.id, videoId));
 		const [row] = yield* Effect.promise(loadVideo);
 
@@ -573,7 +575,7 @@ async function AuthorizedContent({
 }: {
 	video: Omit<
 		InferSelectModel<typeof videos>,
-		"password" | "settings" | "ownerId" | "archivedAt" | "linkGateVersion"
+		"password" | "settings" | "ownerId" | "archivedAt"
 	> & {
 		owner: InferSelectModel<typeof users>;
 		hasPassword: boolean;

@@ -1,0 +1,388 @@
+{
+  "version": "5",
+  "dialect": "mysql",
+  "id": "b53e2f67-59b8-49d7-a007-dbf59c710afc",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "fresh_cutovers": {
+      "name": "fresh_cutovers",
+      "columns": {
+        "name": {
+          "name": "name",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "completedAt": {
+          "name": "completedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "fresh_cutovers_name": {
+          "name": "fresh_cutovers_name",
+          "columns": [
+            "name"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "fresh_member_saml_roles": {
+      "name": "fresh_member_saml_roles",
+      "columns": {
+        "memberId": {
+          "name": "memberId",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "roleBeforeSaml": {
+          "name": "roleBeforeSaml",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fresh_member_saml_roles_memberId_organization_members_id_fk": {
+          "name": "fresh_member_saml_roles_memberId_organization_members_id_fk",
+          "tableFrom": "fresh_member_saml_roles",
+          "tableTo": "organization_members",
+          "columnsFrom": [
+            "memberId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fresh_member_saml_roles_memberId": {
+          "name": "fresh_member_saml_roles_memberId",
+          "columns": [
+            "memberId"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "fresh_slack_claims": {
+      "name": "fresh_slack_claims",
+      "columns": {
+        "notificationId": {
+          "name": "notificationId",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "claimedAt": {
+          "name": "claimedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fresh_slack_claims_notificationId_notifications_id_fk": {
+          "name": "fresh_slack_claims_notificationId_notifications_id_fk",
+          "tableFrom": "fresh_slack_claims",
+          "tableTo": "notifications",
+          "columnsFrom": [
+            "notificationId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fresh_slack_claims_notificationId": {
+          "name": "fresh_slack_claims_notificationId",
+          "columns": [
+            "notificationId"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "fresh_slack_notification_links": {
+      "name": "fresh_slack_notification_links",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "userId": {
+          "name": "userId",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "organizationId": {
+          "name": "organizationId",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "installationId": {
+          "name": "installationId",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "slackUserId": {
+          "name": "slackUserId",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "linkCodeHash": {
+          "name": "linkCodeHash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "linkCodeExpiresAt": {
+          "name": "linkCodeExpiresAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "linkedAt": {
+          "name": "linkedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "fresh_slack_link_user_org_idx": {
+          "name": "fresh_slack_link_user_org_idx",
+          "columns": [
+            "userId",
+            "organizationId"
+          ],
+          "isUnique": true
+        },
+        "fresh_slack_link_installation_user_idx": {
+          "name": "fresh_slack_link_installation_user_idx",
+          "columns": [
+            "installationId",
+            "slackUserId"
+          ],
+          "isUnique": true
+        },
+        "fresh_slack_link_code_idx": {
+          "name": "fresh_slack_link_code_idx",
+          "columns": [
+            "linkCodeHash"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "fresh_slack_notification_links_id": {
+          "name": "fresh_slack_notification_links_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "fresh_video_gates": {
+      "name": "fresh_video_gates",
+      "columns": {
+        "videoId": {
+          "name": "videoId",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "emailGateVersion": {
+          "name": "emailGateVersion",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "linkGateVersion": {
+          "name": "linkGateVersion",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fresh_video_gates_videoId_videos_id_fk": {
+          "name": "fresh_video_gates_videoId_videos_id_fk",
+          "tableFrom": "fresh_video_gates",
+          "tableTo": "videos",
+          "columnsFrom": [
+            "videoId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fresh_video_gates_videoId": {
+          "name": "fresh_video_gates_videoId",
+          "columns": [
+            "videoId"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "fresh_video_viewer_emails": {
+      "name": "fresh_video_viewer_emails",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "videoId": {
+          "name": "videoId",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "orgId": {
+          "name": "orgId",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "videoTitle": {
+          "name": "videoTitle",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(254)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "firstUnlockedAt": {
+          "name": "firstUnlockedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
+        },
+        "syncedAt": {
+          "name": "syncedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "fresh_video_viewer_email_unique": {
+          "name": "fresh_video_viewer_email_unique",
+          "columns": [
+            "videoId",
+            "email"
+          ],
+          "isUnique": true
+        },
+        "fresh_video_viewer_email_pending": {
+          "name": "fresh_video_viewer_email_pending",
+          "columns": [
+            "orgId",
+            "syncedAt",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "fresh_video_viewer_emails_videoId_videos_id_fk": {
+          "name": "fresh_video_viewer_emails_videoId_videos_id_fk",
+          "tableFrom": "fresh_video_viewer_emails",
+          "tableTo": "videos",
+          "columnsFrom": [
+            "videoId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fresh_video_viewer_emails_id": {
+          "name": "fresh_video_viewer_emails_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    }
+  },
+  "views": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "tables": {},
+    "indexes": {}
+  }
+}

@@ -84,6 +84,7 @@ vi.mock("@cap/database/auth/session", () => ({
 	getCurrentUser: mocks.getCurrentUser,
 }));
 vi.mock("@cap/database/schema", () => tables);
+vi.mock("@cap/database/fresh-schema", () => tables);
 vi.mock("@/actions/organization/authorization", () => ({
 	requireOrganizationSettingsManager: mocks.requireManager,
 }));

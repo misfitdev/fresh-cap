@@ -1,4 +1,5 @@
 import { db } from "@cap/database";
+import { videoGates } from "@cap/database/fresh-schema";
 import { users, videos } from "@cap/database/schema";
 import {
 	findScreenshotObjectKey,
@@ -26,10 +27,10 @@ export async function generateVideoOgImage(
 
 	if (!videoData) return renderVideoOgStatus("not-found");
 
-	const { video, ownerName } = videoData;
+	const { video, ownerName, emailGateVersion } = videoData;
 
 	if (video.password) return renderVideoOgStatus("password");
-	if (video.public === false || video.emailGateVersion)
+	if (video.public === false || emailGateVersion)
 		return renderVideoOgStatus("locked");
 	const access = await anonymousViewAccess(video);
 	if (access !== "allowed") return renderVideoOgStatus(access);
@@ -117,9 +118,14 @@ async function anonymousViewAccess(video: typeof videos.$inferSelect) {
 
 async function getData(videoId: Video.VideoId) {
 	const query = await db()
-		.select({ video: videos, ownerName: users.name })
+		.select({
+			video: videos,
+			ownerName: users.name,
+			emailGateVersion: videoGates.emailGateVersion,
+		})
 		.from(videos)
 		.leftJoin(users, eq(videos.ownerId, users.id))
+		.leftJoin(videoGates, eq(videoGates.videoId, videos.id))
 		.where(eq(videos.id, videoId));
 
 	const result = query[0];

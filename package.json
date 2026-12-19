@@ -13,6 +13,7 @@
 		"analytics:delete-all": "dotenv -e .env -- node scripts/analytics/delete-all-data.js",
 		"analytics:populate-test": "dotenv -e .env -- node scripts/analytics/populate-test-data.js",
 		"db:generate": "dotenv -e .env -- bun run --filter @cap/database db:generate",
+		"db:generate:fresh": "dotenv -e .env -- bun run --filter @cap/database db:generate:fresh",
 		"db:push": "dotenv -e .env -- bun run --filter @cap/database db:push",
 		"db:studio": "dotenv -e .env -- bun run --filter @cap/database db:studio",
 		"dev": "bun run docker:up && trap 'bun run docker:stop' EXIT && dotenv -e .env -- turbo run dev --filter=!@cap/chrome-extension --filter=!@cap/status --env-mode=loose --ui tui",

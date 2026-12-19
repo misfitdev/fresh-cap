@@ -16,6 +16,8 @@ import {
 } from "@cap/database/crypto";
 import { sendEmail } from "@cap/database/emails/config";
 import { OrganizationInvite } from "@cap/database/emails/organization-invite";
+import * as FreshDb from "@cap/database/fresh-schema";
+import { writeVideoGates } from "@cap/database/fresh-video-gates";
 import { nanoId } from "@cap/database/helpers";
 import { primaryOrganizationId } from "@cap/database/primary-organization";
 import { releaseProSeatSubscription } from "@cap/database/pro-seat-subscription";
@@ -5806,9 +5808,16 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 									.select({
 										userId: Db.organizationMembers.userId,
 										role: Db.organizationMembers.role,
-										roleBeforeSaml: Db.organizationMembers.roleBeforeSaml,
+										roleBeforeSaml: FreshDb.memberSamlRoles.roleBeforeSaml,
 									})
 									.from(Db.organizationMembers)
+									.leftJoin(
+										FreshDb.memberSamlRoles,
+										eq(
+											FreshDb.memberSamlRoles.memberId,
+											Db.organizationMembers.id,
+										),
+									)
 									.where(
 										and(
 											eq(Db.organizationMembers.id, path.memberId),
@@ -6117,14 +6126,14 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 										),
 									);
 								await tx
-									.delete(Db.slackNotificationLinks)
+									.delete(FreshDb.slackNotificationLinks)
 									.where(
 										and(
 											eq(
-												Db.slackNotificationLinks.organizationId,
+												FreshDb.slackNotificationLinks.organizationId,
 												path.organizationId,
 											),
-											eq(Db.slackNotificationLinks.userId, member.userId),
+											eq(FreshDb.slackNotificationLinks.userId, member.userId),
 										),
 									);
 								const now = new Date();
@@ -8304,10 +8313,10 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 									.update(Db.videos)
 									.set({
 										password: nextPassword,
-										linkGateVersion: nanoId(),
 										updatedAt: now,
 									})
 									.where(eq(Db.videos.id, path.id));
+								await writeVideoGates(tx, path.id, { rotateLink: true });
 								return {
 									state: "success",
 									response: mutationResponse(

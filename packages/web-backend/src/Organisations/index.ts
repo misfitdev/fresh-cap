@@ -1,3 +1,4 @@
+import * as FreshDb from "@cap/database/fresh-schema";
 import {
 	primaryOrganizationDeletionMessage,
 	primaryOrganizationId,
@@ -279,8 +280,8 @@ export class Organisations extends Effect.Service<Organisations>()(
 							.delete(Db.organizationInvites)
 							.where(Dz.eq(Db.organizationInvites.organizationId, id));
 						await tx
-							.delete(Db.slackNotificationLinks)
-							.where(Dz.eq(Db.slackNotificationLinks.organizationId, id));
+							.delete(FreshDb.slackNotificationLinks)
+							.where(Dz.eq(FreshDb.slackNotificationLinks.organizationId, id));
 						await tx
 							.delete(Db.integrationInstallations)
 							.where(Dz.eq(Db.integrationInstallations.organizationId, id));

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const updateSet = vi.hoisted(() => vi.fn());
+const writeVideoGates = vi.hoisted(() => vi.fn(async () => {}));
 const hashPasswordMock = vi.hoisted(() =>
 	vi.fn(async (p: string) => `hash:${p}`),
 );
@@ -11,10 +12,15 @@ const mockDb = vi.hoisted(() => ({
 	where: vi.fn(() => Promise.resolve([{ id: "video-1", ownerId: "user-1" }])),
 	update: vi.fn(() => mockDb),
 	set: updateSet,
+	transaction: vi.fn(async (run: (tx: unknown) => Promise<void>) =>
+		run(mockDb),
+	),
 }));
 
 vi.mock("@/lib/video-email-cookie", () => ({ setVideoEmailUnlock: vi.fn() }));
 vi.mock("@cap/database", () => ({ db: vi.fn(() => mockDb) }));
+vi.mock("@cap/database/fresh-video-gates", () => ({ writeVideoGates }));
+vi.mock("@cap/database/fresh-schema", () => ({ videoGates: {} }));
 vi.mock("@cap/database/auth/session", () => ({
 	getCurrentUser: vi.fn(async () => ({ id: "user-1" })),
 }));
@@ -56,9 +62,9 @@ describe("setVideoPassword", () => {
 		const result = await setVideoPassword("video-1" as never, "hunter2");
 
 		expect(result.success).toBe(true);
-		expect(updateSet).toHaveBeenCalledWith({
-			password: "hash:hunter2",
-			linkGateVersion: expect.any(String),
+		expect(updateSet).toHaveBeenCalledWith({ password: "hash:hunter2" });
+		expect(writeVideoGates).toHaveBeenCalledWith(mockDb, "video-1", {
+			rotateLink: true,
 		});
 	});
 });

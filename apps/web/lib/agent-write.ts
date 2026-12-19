@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
+import { writeVideoGates } from "@cap/database/fresh-video-gates";
 import { nanoId } from "@cap/database/helpers";
 import * as Db from "@cap/database/schema";
 import { Database, type DbClient } from "@cap/web-backend";
@@ -690,10 +691,6 @@ export const updateAgentCap = Effect.fn("Agent.updateCap")(function* (input: {
 				.set({
 					name: title ?? video.name,
 					public: input.public ?? video.public,
-					linkGateVersion:
-						input.public !== undefined && input.public !== video.public
-							? nanoId()
-							: undefined,
 					updatedAt: now,
 					metadata:
 						title === undefined
@@ -701,6 +698,9 @@ export const updateAgentCap = Effect.fn("Agent.updateCap")(function* (input: {
 							: { ...metadata, titleManuallyEdited: true },
 				})
 				.where(eq(Db.videos.id, input.videoId));
+			await writeVideoGates(tx, input.videoId, {
+				rotateLink: input.public !== undefined && input.public !== video.public,
+			});
 			const response = {
 				id: input.videoId,
 				title: title ?? video.name,

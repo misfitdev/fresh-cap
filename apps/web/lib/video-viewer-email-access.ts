@@ -1,11 +1,11 @@
 import { db } from "@cap/database";
+import { videoGates, videoViewerEmails } from "@cap/database/fresh-schema";
 import {
 	organizations,
 	spaceMembers,
 	spaces,
 	spaceVideos,
 	videos,
-	videoViewerEmails,
 } from "@cap/database/schema";
 import type { Organisation, User, Video } from "@cap/web-domain";
 import { and, eq, isNull, or } from "drizzle-orm";
@@ -30,10 +30,11 @@ export async function getVideoViewerEmailAccess(
 		.select({
 			orgId: videos.orgId,
 			ownerId: videos.ownerId,
-			emailGateVersion: videos.emailGateVersion,
+			emailGateVersion: videoGates.emailGateVersion,
 		})
 		.from(videos)
 		.innerJoin(organizations, eq(organizations.id, videos.orgId))
+		.leftJoin(videoGates, eq(videoGates.videoId, videos.id))
 		.where(
 			and(
 				eq(videos.id, videoId),

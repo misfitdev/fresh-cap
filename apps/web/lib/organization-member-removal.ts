@@ -1,10 +1,10 @@
 import type { db } from "@cap/database";
+import { slackNotificationLinks } from "@cap/database/fresh-schema";
 import { findFallbackOrganization } from "@cap/database/organization-pointer";
 import { releaseProSeatSubscription } from "@cap/database/pro-seat-subscription";
 import {
 	organizationInvites,
 	organizationMembers,
-	slackNotificationLinks,
 	spaceMembers,
 	spaces,
 	users,

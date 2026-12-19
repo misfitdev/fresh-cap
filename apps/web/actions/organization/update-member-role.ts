@@ -2,9 +2,10 @@
 
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
+import { memberSamlRoles } from "@cap/database/fresh-schema";
 import { organizationMembers } from "@cap/database/schema";
 import type { Organisation } from "@cap/web-domain";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, notExists } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import {
 	canChangeOrganizationMemberRole,
@@ -34,9 +35,13 @@ export async function updateOrganizationMemberRole(
 			id: organizationMembers.id,
 			userId: organizationMembers.userId,
 			role: organizationMembers.role,
-			roleBeforeSaml: organizationMembers.roleBeforeSaml,
+			roleBeforeSaml: memberSamlRoles.roleBeforeSaml,
 		})
 		.from(organizationMembers)
+		.leftJoin(
+			memberSamlRoles,
+			eq(memberSamlRoles.memberId, organizationMembers.id),
+		)
 		.where(
 			and(
 				eq(organizationMembers.id, memberId),
@@ -74,7 +79,12 @@ export async function updateOrganizationMemberRole(
 		.where(
 			and(
 				eq(organizationMembers.id, memberId),
-				isNull(organizationMembers.roleBeforeSaml),
+				notExists(
+					db()
+						.select({ memberId: memberSamlRoles.memberId })
+						.from(memberSamlRoles)
+						.where(eq(memberSamlRoles.memberId, organizationMembers.id)),
+				),
 			),
 		);
 

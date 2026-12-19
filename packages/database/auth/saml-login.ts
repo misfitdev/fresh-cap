@@ -2,6 +2,7 @@ import { createHash, randomBytes, X509Certificate } from "node:crypto";
 import { serverEnv } from "@cap/env";
 import { Organisation, User } from "@cap/web-domain";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { memberSamlRoles } from "../fresh-schema.ts";
 import { db } from "../index.ts";
 import {
 	organizationMembers,
@@ -256,10 +257,14 @@ async function getSamlMember(
 			memberId: organizationMembers.id,
 			ownerId: organizations.ownerId,
 			role: organizationMembers.role,
-			roleBeforeSaml: organizationMembers.roleBeforeSaml,
+			roleBeforeSaml: memberSamlRoles.roleBeforeSaml,
 		})
 		.from(users)
 		.innerJoin(organizationMembers, eq(organizationMembers.userId, users.id))
+		.leftJoin(
+			memberSamlRoles,
+			eq(memberSamlRoles.memberId, organizationMembers.id),
+		)
 		.innerJoin(
 			organizations,
 			eq(organizations.id, organizationMembers.organizationId),
@@ -388,9 +393,17 @@ export async function issueSamlLoginGrant(
 						groupMapping,
 						readClaim(attributes, groupMapping.attribute),
 					),
-					roleBeforeSaml: member.roleBeforeSaml ?? member.role,
 				})
 				.where(eq(organizationMembers.id, member.memberId));
+			await tx
+				.insert(memberSamlRoles)
+				.values({
+					memberId: member.memberId,
+					roleBeforeSaml: member.roleBeforeSaml ?? member.role,
+				})
+				.onDuplicateKeyUpdate({
+					set: { roleBeforeSaml: sql`${memberSamlRoles.roleBeforeSaml}` },
+				});
 		}
 
 		await storeChallenge({

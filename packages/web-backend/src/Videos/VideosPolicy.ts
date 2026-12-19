@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { videoGates } from "@cap/database/fresh-schema";
 import { organizations, videos } from "@cap/database/schema";
 import { isEmailAllowedByRestriction } from "@cap/utils";
 import {
@@ -280,13 +281,14 @@ export class VideosPolicy extends Effect.Service<VideosPolicy>()(
 					database.use(async (db) => {
 						const [row] = await db
 							.select({
-								emailVersion: videos.emailGateVersion,
-								linkVersion: videos.linkGateVersion,
+								emailVersion: videoGates.emailGateVersion,
+								linkVersion: videoGates.linkGateVersion,
 								archivedAt: videos.archivedAt,
 								tombstoneAt: organizations.tombstoneAt,
 							})
 							.from(videos)
 							.leftJoin(organizations, eq(videos.orgId, organizations.id))
+							.leftJoin(videoGates, eq(videoGates.videoId, videos.id))
 							.where(eq(videos.id, id));
 						return row
 							? {

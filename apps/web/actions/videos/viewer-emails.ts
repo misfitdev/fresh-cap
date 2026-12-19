@@ -2,7 +2,7 @@
 
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
-import { videoViewerEmails } from "@cap/database/schema";
+import { videoViewerEmails } from "@cap/database/fresh-schema";
 import type { Video } from "@cap/web-domain";
 import {
 	getVideoViewerEmailAccess,

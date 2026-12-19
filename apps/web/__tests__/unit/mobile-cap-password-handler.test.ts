@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 	ownerId: "owner",
 	revalidatePath: vi.fn(),
 	update: vi.fn(),
+	gateWrite: vi.fn(),
 	dispose: async () => {},
 }));
 
@@ -94,6 +95,12 @@ vi.mock("@/lib/server", async () => {
 				},
 			}),
 		}),
+		insert: () => ({
+			values: (value: unknown) => ({
+				onDuplicateKeyUpdate: async () => mocks.gateWrite(value),
+			}),
+		}),
+		transaction: async (run: (tx: unknown) => Promise<unknown>) => run(client),
 	};
 	const database = Layer.succeed(
 		Database,
@@ -179,6 +186,9 @@ describe("mobile Cap password update", () => {
 	it("revalidates the share page after removing its password", async () => {
 		expect((await request()).status).toBe(200);
 		expect(mocks.update).toHaveBeenCalledWith({ password: null });
+		expect(mocks.gateWrite).toHaveBeenCalledWith(
+			expect.objectContaining({ linkGateVersion: expect.any(String) }),
+		);
 		expect(mocks.revalidatePath.mock.calls.map(([path]) => path)).toEqual([
 			"/dashboard/caps",
 			"/dashboard/shared-caps",

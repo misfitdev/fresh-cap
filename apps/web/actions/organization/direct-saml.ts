@@ -7,8 +7,9 @@ import {
 	samlWorkspaceId,
 } from "@cap/database/auth/saml-login";
 import { getCurrentUser } from "@cap/database/auth/session";
+import { memberSamlRoles } from "@cap/database/fresh-schema";
 import { organizationMembers, organizations } from "@cap/database/schema";
-import { and, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 export async function saveDirectSamlSettings(
@@ -79,20 +80,24 @@ export async function saveDirectSamlSettings(
 			previous?.groupMapping &&
 			JSON.stringify(previous) !== JSON.stringify(settings)
 		) {
-			await tx
-				.update(organizationMembers)
-				.set({
-					role: sql`${organizationMembers.roleBeforeSaml}`,
-					roleBeforeSaml: null,
-				})
-				.where(
-					and(
-						eq(organizationMembers.organizationId, organizationId),
-						ne(organizationMembers.userId, user.id),
-						ne(organizationMembers.role, "owner"),
-						isNotNull(organizationMembers.roleBeforeSaml),
-					),
-				);
+			const restorable = and(
+				eq(organizationMembers.organizationId, organizationId),
+				ne(organizationMembers.userId, user.id),
+				ne(organizationMembers.role, "owner"),
+			);
+			await tx.execute(sql`
+				UPDATE ${organizationMembers}
+				INNER JOIN ${memberSamlRoles}
+					ON ${memberSamlRoles.memberId} = ${organizationMembers.id}
+				SET ${organizationMembers.role} = ${memberSamlRoles.roleBeforeSaml}
+				WHERE ${restorable}
+			`);
+			await tx.execute(sql`
+				DELETE ${memberSamlRoles} FROM ${memberSamlRoles}
+				INNER JOIN ${organizationMembers}
+					ON ${memberSamlRoles.memberId} = ${organizationMembers.id}
+				WHERE ${restorable}
+			`);
 		}
 		await tx
 			.update(organizations)

@@ -1,5 +1,6 @@
 import { db } from "@cap/database";
 import type { userSelectProps } from "@cap/database/auth/session";
+import { memberSamlRoles } from "@cap/database/fresh-schema";
 import {
 	ensurePersonalOrganization,
 	resolveActiveOrganization as resolveStoredActiveOrganization,
@@ -41,6 +42,9 @@ export type Organization = {
 		shareableLinkIconUrl: ImageUpload.ImageUrl | null;
 	};
 	members: (typeof organizationMembers.$inferSelect & {
+		roleBeforeSaml:
+			| (typeof memberSamlRoles.$inferSelect)["roleBeforeSaml"]
+			| null;
 		user: Pick<
 			typeof users.$inferSelect,
 			"id" | "name" | "email" | "lastName"
@@ -456,6 +460,7 @@ export async function getDashboardData(
 										db
 											.select({
 												member: organizationMembers,
+												roleBeforeSaml: memberSamlRoles.roleBeforeSaml,
 												user: {
 													id: users.id,
 													name: users.name,
@@ -466,6 +471,10 @@ export async function getDashboardData(
 											})
 											.from(organizationMembers)
 											.leftJoin(users, eq(organizationMembers.userId, users.id))
+											.leftJoin(
+												memberSamlRoles,
+												eq(memberSamlRoles.memberId, organizationMembers.id),
+											)
 											.where(
 												eq(organizationMembers.organizationId, organization.id),
 											),
@@ -477,6 +486,7 @@ export async function getDashboardData(
 										db
 											.select({
 												member: organizationMembers,
+												roleBeforeSaml: memberSamlRoles.roleBeforeSaml,
 												user: {
 													id: users.id,
 													name: users.name,
@@ -487,6 +497,10 @@ export async function getDashboardData(
 											})
 											.from(organizationMembers)
 											.leftJoin(users, eq(organizationMembers.userId, users.id))
+											.leftJoin(
+												memberSamlRoles,
+												eq(memberSamlRoles.memberId, organizationMembers.id),
+											)
 											.where(
 												and(
 													eq(
@@ -591,6 +605,7 @@ export async function getDashboardData(
 											}
 											return {
 												...m.member,
+												roleBeforeSaml: m.roleBeforeSaml,
 												user: {
 													...m.user,
 													image: m.user.image

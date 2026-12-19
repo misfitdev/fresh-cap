@@ -6,7 +6,8 @@ import {
 	hashPassword,
 	verifyPassword as verifyPlainPassword,
 } from "@cap/database/crypto";
-import { nanoId } from "@cap/database/helpers";
+import { videoGates } from "@cap/database/fresh-schema";
+import { writeVideoGates } from "@cap/database/fresh-video-gates";
 import { spaces, spaceVideos, videos } from "@cap/database/schema";
 import { collectPasswordHashes, videoLinkProof } from "@cap/web-backend";
 import type { Video } from "@cap/web-domain";
@@ -48,10 +49,13 @@ export async function setVideoPassword(
 		}
 
 		const hashed = await hashPassword(password);
-		await db()
-			.update(videos)
-			.set({ password: hashed, linkGateVersion: nanoId() })
-			.where(eq(videos.id, videoId));
+		await db().transaction(async (tx) => {
+			await tx
+				.update(videos)
+				.set({ password: hashed })
+				.where(eq(videos.id, videoId));
+			await writeVideoGates(tx, videoId, { rotateLink: true });
+		});
 
 		revalidatePath("/dashboard/caps");
 		revalidatePath("/dashboard/shared-caps");
@@ -81,10 +85,13 @@ export async function removeVideoPassword(videoId: Video.VideoId) {
 			throw new Error("Unauthorized");
 		}
 
-		await db()
-			.update(videos)
-			.set({ password: null, linkGateVersion: nanoId() })
-			.where(eq(videos.id, videoId));
+		await db().transaction(async (tx) => {
+			await tx
+				.update(videos)
+				.set({ password: null })
+				.where(eq(videos.id, videoId));
+			await writeVideoGates(tx, videoId, { rotateLink: true });
+		});
 
 		revalidatePath("/dashboard/caps");
 		revalidatePath("/dashboard/shared-caps");
@@ -123,12 +130,14 @@ export async function verifyVideoPassword(
 			return { success: false, error: TOO_MANY_PASSWORD_ATTEMPTS };
 		}
 
-		const [video] = await db()
-			.select()
+		const [row] = await db()
+			.select({ video: videos, gate: videoGates })
 			.from(videos)
+			.leftJoin(videoGates, eq(videoGates.videoId, videos.id))
 			.where(eq(videos.id, videoId));
 
-		if (!video) return { success: false, error: "Failed to verify password" };
+		if (!row) return { success: false, error: "Failed to verify password" };
+		const { video, gate } = row;
 
 		const spacePasswords = await db()
 			.select({ password: spaces.password })
@@ -147,7 +156,13 @@ export async function verifyVideoPassword(
 				if (video.public)
 					await setVideoEmailUnlock(
 						videoId,
-						videoLinkProof(video, passwordHashes),
+						videoLinkProof(
+							{
+								emailGateVersion: gate?.emailGateVersion ?? null,
+								linkGateVersion: gate?.linkGateVersion ?? null,
+							},
+							passwordHashes,
+						),
 					);
 				else await setVerifiedPasswordCookie(passwordHash);
 				return { success: true, value: "Password verified" };

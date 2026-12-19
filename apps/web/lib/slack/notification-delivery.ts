@@ -1,11 +1,14 @@
 import { db } from "@cap/database";
 import { decrypt } from "@cap/database/crypto";
 import {
+	slackNotificationClaims,
+	slackNotificationLinks,
+} from "@cap/database/fresh-schema";
+import {
 	integrationInstallations,
 	notifications,
 	organizationMembers,
 	organizations,
-	slackNotificationLinks,
 	users,
 	videos,
 } from "@cap/database/schema";
@@ -75,10 +78,14 @@ async function notificationTarget(notificationId: string, linkId?: string) {
 				eq(organizationMembers.organizationId, organizations.id),
 			),
 		)
+		.leftJoin(
+			slackNotificationClaims,
+			eq(slackNotificationClaims.notificationId, notifications.id),
+		)
 		.where(
 			and(
 				eq(notifications.id, notificationId),
-				isNull(notifications.slackClaimedAt),
+				isNull(slackNotificationClaims.notificationId),
 				isNull(videos.archivedAt),
 				isNull(organizations.tombstoneAt),
 				isNotNull(slackNotificationLinks.slackUserId),
@@ -136,14 +143,9 @@ export async function deliverSlackNotification(
 	if (!token) return "failed";
 	const claim = new Date(Math.floor(Date.now() / 1000) * 1000);
 	const [result] = await db()
-		.update(notifications)
-		.set({ slackClaimedAt: claim })
-		.where(
-			and(
-				eq(notifications.id, notificationId),
-				isNull(notifications.slackClaimedAt),
-			),
-		);
+		.insert(slackNotificationClaims)
+		.ignore()
+		.values({ notificationId, claimedAt: claim });
 	if (result.affectedRows !== 1) return "skipped";
 
 	const inbox = new URL(
@@ -157,12 +159,11 @@ export async function deliverSlackNotification(
 	});
 	if (status === "rate_limited") {
 		await db()
-			.update(notifications)
-			.set({ slackClaimedAt: null })
+			.delete(slackNotificationClaims)
 			.where(
 				and(
-					eq(notifications.id, notificationId),
-					eq(notifications.slackClaimedAt, claim),
+					eq(slackNotificationClaims.notificationId, notificationId),
+					eq(slackNotificationClaims.claimedAt, claim),
 				),
 			);
 	}

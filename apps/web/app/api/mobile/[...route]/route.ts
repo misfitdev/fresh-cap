@@ -21,6 +21,7 @@ import {
 } from "@cap/database/crypto";
 import { getEmailDeliveryStatus, sendEmail } from "@cap/database/emails/config";
 import { OTPEmail } from "@cap/database/emails/otp-email";
+import { writeVideoGates } from "@cap/database/fresh-video-gates";
 import { nanoId } from "@cap/database/helpers";
 import { resolveOrCreateActiveOrganization } from "@cap/database/organization-pointer";
 import * as Db from "@cap/database/schema";
@@ -4027,32 +4028,35 @@ const ApiLive = HttpApiBuilder.api(Mobile.MobileApiContract).pipe(
 									payload.linkAccess,
 								);
 								yield* database.use((db) =>
-									db
-										.update(Db.videos)
-										.set({
-											public: payload.public,
-											...(payload.public === undefined &&
-											nextLinkAccess === undefined
-												? {}
-												: { linkGateVersion: nanoId() }),
-											...(nextLinkAccess === undefined
-												? {}
-												: {
-														settings: linkAccessSettingsPatch(nextLinkAccess),
-													}),
-										})
-										.where(
-											and(
-												eq(Db.videos.id, path.id),
-												eq(Db.videos.ownerId, user.id),
-												// A link access choice only exists on a public link. Without this an
-												// earlier "open to anyone" request landing after "make private" would
-												// publish the Cap again. The request is refused below instead.
-												payload.linkAccess === undefined
-													? undefined
-													: eq(Db.videos.public, true),
-											),
-										),
+									db.transaction(async (tx) => {
+										await tx
+											.update(Db.videos)
+											.set({
+												public: payload.public,
+												...(nextLinkAccess === undefined
+													? {}
+													: {
+															settings: linkAccessSettingsPatch(nextLinkAccess),
+														}),
+											})
+											.where(
+												and(
+													eq(Db.videos.id, path.id),
+													eq(Db.videos.ownerId, user.id),
+													// A link access choice only exists on a public link. Without this an
+													// earlier "open to anyone" request landing after "make private" would
+													// publish the Cap again. The request is refused below instead.
+													payload.linkAccess === undefined
+														? undefined
+														: eq(Db.videos.public, true),
+												),
+											);
+										await writeVideoGates(tx, path.id, {
+											rotateLink:
+												payload.public !== undefined ||
+												nextLinkAccess !== undefined,
+										});
+									}),
 								);
 								const { cap } = yield* getCapById(path.id, publicOrigin);
 								if (
@@ -4119,15 +4123,18 @@ const ApiLive = HttpApiBuilder.api(Mobile.MobileApiContract).pipe(
 									: null;
 
 								yield* database.use((db) =>
-									db
-										.update(Db.videos)
-										.set({ password: nextPassword, linkGateVersion: nanoId() })
-										.where(
-											and(
-												eq(Db.videos.id, path.id),
-												eq(Db.videos.ownerId, user.id),
-											),
-										),
+									db.transaction(async (tx) => {
+										await tx
+											.update(Db.videos)
+											.set({ password: nextPassword })
+											.where(
+												and(
+													eq(Db.videos.id, path.id),
+													eq(Db.videos.ownerId, user.id),
+												),
+											);
+										await writeVideoGates(tx, path.id, { rotateLink: true });
+									}),
 								);
 								yield* Effect.sync(() => {
 									revalidatePath("/dashboard/caps");

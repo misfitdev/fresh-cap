@@ -83,7 +83,10 @@ vi.mock("@cap/database", () => {
 vi.mock("@cap/database/auth/session", () => ({
 	getCurrentUser: mocks.currentUser,
 }));
-vi.mock("@cap/database/helpers", () => ({ nanoId: () => "fixture-video" }));
+vi.mock("@cap/database/helpers", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@cap/database/helpers")>()),
+	nanoId: () => "fixture-video",
+}));
 vi.mock("@cap/database/schema", () => ({
 	videos: { name: "video", id: "id" },
 	folders: {
