@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@cap/database/auth/session";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { LANDING_ROBOTS } from "@/components/pages/lp/content";
 import { LoomLandingPage } from "@/components/pages/lp/LoomLandingPage";
 
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function Page() {
+	await connection();
 	const user = await getCurrentUser();
 	return <LoomLandingPage signedIn={Boolean(user)} />;
 }

@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@cap/database/auth/session";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { MigrateFromLoomPage } from "@/components/pages/seo/MigrateFromLoomPage";
 import {
 	importSteps,
@@ -56,6 +57,7 @@ const schemas = [
 ];
 
 export default async function Page() {
+	await connection();
 	const user = await getCurrentUser();
 
 	return (
