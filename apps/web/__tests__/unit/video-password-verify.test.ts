@@ -30,7 +30,7 @@ vi.mock("@cap/database", () => ({
 	db: () => ({
 		select: () => ({
 			from: () => ({
-				where: () => mocks.videoRows(),
+				leftJoin: () => ({ where: () => mocks.videoRows() }),
 				innerJoin: () => ({ where: () => mocks.spacePasswordRows() }),
 			}),
 		}),
@@ -77,7 +77,12 @@ beforeEach(() => {
 		);
 	mocks.videoRows
 		.mockReset()
-		.mockImplementation(async () => [{ id: "video-1", password: "hash:open" }]);
+		.mockResolvedValue([
+			{
+				video: { id: "video-1", password: "hash:open", public: false },
+				gate: null,
+			},
+		]);
 	mocks.spacePasswordRows.mockReset().mockResolvedValue([]);
 	vi.spyOn(console, "warn").mockImplementation(() => {});
 	vi.stubEnv("VERCEL", "1");
@@ -144,7 +149,10 @@ describe("verifyVideoPassword attempt limits", () => {
 		expect(mocks.setVerifiedPasswordCookie).not.toHaveBeenCalled();
 
 		mocks.videoRows.mockResolvedValue([
-			{ id: "video-2", password: "hash:other" },
+			{
+				video: { id: "video-2", password: "hash:other", public: false },
+				gate: null,
+			},
 		]);
 		expect(await verifyVideoPassword("video-2" as never, "other")).toEqual(
 			VERIFIED,
@@ -252,7 +260,9 @@ describe("verifyVideoPassword attempt limits", () => {
 	});
 
 	it("keeps the generic failure for videos without a password", async () => {
-		mocks.videoRows.mockResolvedValue([{ id: "video-3", password: null }]);
+		mocks.videoRows.mockResolvedValue([
+			{ video: { id: "video-3", password: null, public: false }, gate: null },
+		]);
 		const verifyVideoPassword = await loadAction();
 
 		expect(await verifyVideoPassword("video-3" as never, "anything")).toEqual(
